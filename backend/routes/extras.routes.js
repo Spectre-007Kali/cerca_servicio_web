@@ -8,7 +8,7 @@ const router = express.Router();
 router.get("/resenas/:profesionalId", async (req, res) => {
     try {
         const profesionalId = Number(req.params.profesionalId);
-        if (!profesionalId) {
+        if (!Number.isInteger(profesionalId) || profesionalId <= 0) {
             return res.status(400).json({ error: "ID de profesional inválido." });
         }
 
@@ -18,7 +18,8 @@ router.get("/resenas/:profesionalId", async (req, res) => {
              FROM resenas r
              JOIN usuarios u ON u.id = r.cliente_id
              WHERE r.profesional_id = $1
-             ORDER BY r.id DESC`,
+             ORDER BY r.id DESC
+             LIMIT 100`,
             [profesionalId]
         );
 
@@ -40,7 +41,13 @@ router.post("/resenas", autenticarToken, async (req, res) => {
         const calificacion = Number(req.body.calificacion);
         const comentario = String(req.body.comentario || "").trim();
 
-        if (!solicitudId || calificacion < 1 || calificacion > 5) {
+        if (
+            !Number.isInteger(solicitudId) ||
+            solicitudId <= 0 ||
+            !Number.isInteger(calificacion) ||
+            calificacion < 1 ||
+            calificacion > 5
+        ) {
             return res.status(400).json({ error: "Datos de calificación inválidos." });
         }
         if (comentario.length > 300) {
@@ -55,6 +62,14 @@ router.post("/resenas", autenticarToken, async (req, res) => {
         }
         if (sol.estado !== "completada" || !sol.confirmada_cliente) {
             return res.status(400).json({ error: "Debes confirmar primero que el servicio fue realizado." });
+        }
+
+        const yaCalificadaQ = await pool.query(
+            "SELECT id FROM resenas WHERE solicitud_id = $1",
+            [solicitudId]
+        );
+        if (yaCalificadaQ.rows.length > 0) {
+            return res.status(409).json({ error: "Ya calificaste este servicio anteriormente." });
         }
 
         const ins = await pool.query(

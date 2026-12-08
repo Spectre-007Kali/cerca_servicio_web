@@ -102,6 +102,14 @@ app.get("*", (_req, res) => {
     res.sendFile(path.join(frontendDir, "index.html"));
 });
 
+app.use((err, _req, res, _next) => {
+    if (err && err.message === "Origen no permitido por política CORS") {
+        return res.status(403).json({ error: err.message });
+    }
+    console.error("Error no controlado:", err);
+    return res.status(500).json({ error: "Error interno del servidor." });
+});
+
 inicializarBD()
     .then(() => {
         app.listen(PORT, () => {

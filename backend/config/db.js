@@ -1,17 +1,28 @@
 const { Pool } = require("pg");
 
-const pool = process.env.DATABASE_URL
-    ? new Pool({
+const poolConfig = process.env.DATABASE_URL
+    ? {
           connectionString: process.env.DATABASE_URL,
           ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : false
-      })
-    : new Pool({
+      }
+    : {
           host: process.env.DB_HOST || "localhost",
           port: Number(process.env.DB_PORT || 5432),
           database: process.env.DB_NAME || "serof_db",
           user: process.env.DB_USER || "postgres",
           password: String(process.env.DB_PASSWORD || "")
-      });
+      };
+
+const pool = new Pool({
+    ...poolConfig,
+    max: 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000
+});
+
+pool.on("error", (err) => {
+    console.error("Error inesperado en el pool de PostgreSQL:", err.message);
+});
 
 async function inicializarBD() {
     await pool.query(`
@@ -104,14 +115,32 @@ async function inicializarBD() {
             leida BOOLEAN DEFAULT FALSE,
             creado_en TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE INDEX IF NOT EXISTS idx_usuarios_tipo_suspendido ON usuarios (tipo, suspendido);
+        CREATE INDEX IF NOT EXISTS idx_codigos_destino_usado ON codigos_verificacion (destino, usado);
+        CREATE INDEX IF NOT EXISTS idx_solicitudes_cliente ON solicitudes (cliente_id, oculta_cliente);
+        CREATE INDEX IF NOT EXISTS idx_solicitudes_profesional ON solicitudes (profesional_id, oculta_profesional);
+        CREATE INDEX IF NOT EXISTS idx_notificaciones_usuario ON notificaciones (usuario_id, leida);
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_solicitudes_horario_unico
+            ON solicitudes (profesional_id, fecha, hora)
+            WHERE estado IN ('pendiente', 'aceptada');
     `);
+
+    await pool.query(
+        "DELETE FROM codigos_verificacion WHERE usado = TRUE OR expira_en < $1",
+        [Date.now()]
+    );
 }
 
 async function crearNotificacion(usuarioId, titulo, mensaje) {
     try {
+        const uid = Number(usuarioId);
+        if (!Number.isInteger(uid) || uid <= 0) return;
+
         await pool.query(
             "INSERT INTO notificaciones (usuario_id, titulo, mensaje) VALUES ($1, $2, $3)",
-            [usuarioId, titulo, mensaje]
+            [uid, String(titulo || "").trim().slice(0, 150), String(mensaje || "").trim().slice(0, 500)]
         );
     } catch (err) {
         console.error("Error creando notificación:", err.message);

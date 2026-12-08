@@ -11,12 +11,57 @@ const HORARIOS_DIA = [
     "17:00", "18:00", "19:00", "20:00", "21:00", "22:00"
 ];
 
+const MAX_REAGENDADAS = 2;
+
+function obtenerAhoraMexico() {
+    const partes = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Mexico_City",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+    }).formatToParts(new Date());
+
+    const map = Object.fromEntries(partes.map((p) => [p.type, p.value]));
+    const hoyStr = `${map.year}-${map.month}-${map.day}`;
+    const horaActualMin = Number(map.hour) * 60 + Number(map.minute);
+    return { hoyStr, horaActualMin };
+}
+
+function validarFechaYHoraFutura(fecha, hora) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !HORARIOS_DIA.includes(hora)) {
+        return "Selecciona una fecha y horario válidos (05:00 a 22:00).";
+    }
+
+    const { hoyStr, horaActualMin } = obtenerAhoraMexico();
+    const [hh, mm] = hora.split(":").map(Number);
+    const slotMin = hh * 60 + mm;
+
+    if (fecha < hoyStr) {
+        return "No puedes seleccionar una fecha pasada.";
+    }
+    if (fecha === hoyStr && slotMin <= horaActualMin + 30) {
+        return "Debes elegir un horario con al menos 30 minutos de anticipación.";
+    }
+
+    const limiteMax = new Date(`${hoyStr}T00:00:00Z`);
+    limiteMax.setUTCDate(limiteMax.getUTCDate() + 30);
+    const maxStr = limiteMax.toISOString().split("T")[0];
+    if (fecha > maxStr) {
+        return "Solo puedes agendar citas con hasta 30 días de anticipación.";
+    }
+
+    return null;
+}
+
 router.get("/disponibilidad/:profesionalId", async (req, res) => {
     try {
         const profesionalId = Number(req.params.profesionalId);
         const fecha = String(req.query.fecha || "").trim();
 
-        if (!profesionalId || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+        if (!Number.isInteger(profesionalId) || profesionalId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
             return res.status(400).json({ error: "Parámetros de fecha o profesional inválidos." });
         }
 
@@ -29,9 +74,7 @@ router.get("/disponibilidad/:profesionalId", async (req, res) => {
         );
         const horasOcupadas = new Set(ocupadasQ.rows.map((r) => r.hora));
 
-        const ahora = new Date();
-        const hoyStr = ahora.toISOString().split("T")[0];
-        const horaActualMin = ahora.getHours() * 60 + ahora.getMinutes();
+        const { hoyStr, horaActualMin } = obtenerAhoraMexico();
 
         const slots = HORARIOS_DIA.map((h) => {
             const [hh, mm] = h.split(":").map(Number);
@@ -74,9 +117,19 @@ router.post("/", autenticarToken, async (req, res) => {
         const hora = String(req.body.hora || "").trim();
         const descripcion = String(req.body.descripcion || "").trim();
 
-        if (!profesionalId || !fecha || !HORARIOS_DIA.includes(hora) || descripcion.length < 5) {
-            return res.status(400).json({ error: "Completa fecha, horario válido y descripción del problema." });
+        if (!Number.isInteger(profesionalId) || profesionalId <= 0) {
+            return res.status(400).json({ error: "Especialista inválido." });
         }
+
+        const errorHorario = validarFechaYHoraFutura(fecha, hora);
+        if (errorHorario) {
+            return res.status(400).json({ error: errorHorario });
+        }
+
+        if (descripcion.length < 5 || descripcion.length > 500) {
+            return res.status(400).json({ error: "La descripción debe tener entre 5 y 500 caracteres." });
+        }
+
         if (profesionalId === req.usuario.id) {
             return res.status(400).json({ error: "No puedes enviarte una solicitud a ti mismo." });
         }
@@ -165,11 +218,16 @@ router.get("/mias", autenticarToken, async (req, res) => {
 router.put("/:id/reagendar", autenticarToken, async (req, res) => {
     try {
         const solId = Number(req.params.id);
+        if (!Number.isInteger(solId) || solId <= 0) {
+            return res.status(400).json({ error: "ID de solicitud inválido." });
+        }
+
         const nuevaFecha = String(req.body.fecha || "").trim();
         const nuevaHora = String(req.body.hora || "").trim();
 
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(nuevaFecha) || !HORARIOS_DIA.includes(nuevaHora)) {
-            return res.status(400).json({ error: "Selecciona una fecha y horario válidos para reagendar." });
+        const errorHorario = validarFechaYHoraFutura(nuevaFecha, nuevaHora);
+        if (errorHorario) {
+            return res.status(400).json({ error: errorHorario });
         }
 
         const q = await pool.query("SELECT * FROM solicitudes WHERE id = $1", [solId]);
@@ -182,6 +240,11 @@ router.put("/:id/reagendar", autenticarToken, async (req, res) => {
         }
         if (sol.estado !== "pendiente" && sol.estado !== "aceptada") {
             return res.status(400).json({ error: "Solo se pueden reagendar solicitudes activas." });
+        }
+        if (Number(sol.reagendada_conteo || 0) >= MAX_REAGENDADAS) {
+            return res.status(400).json({
+                error: `Esta cita alcanzó el límite máximo de ${MAX_REAGENDADAS} reagendamientos.`
+            });
         }
 
         const choqueQ = await pool.query(
@@ -221,8 +284,12 @@ router.put("/:id/reagendar", autenticarToken, async (req, res) => {
 router.put("/:id/estado", autenticarToken, async (req, res) => {
     try {
         const solId = Number(req.params.id);
+        if (!Number.isInteger(solId) || solId <= 0) {
+            return res.status(400).json({ error: "ID de solicitud inválido." });
+        }
+
         const nuevoEstado = String(req.body.estado || "").trim();
-        const motivoCancelacion = String(req.body.motivo_cancelacion || "").trim();
+        const motivoCancelacion = String(req.body.motivo_cancelacion || "").trim().slice(0, 300);
 
         const q = await pool.query("SELECT * FROM solicitudes WHERE id = $1", [solId]);
         const sol = q.rows[0];
@@ -285,6 +352,10 @@ router.put("/:id/estado", autenticarToken, async (req, res) => {
 router.put("/:id/confirmar-cliente", autenticarToken, async (req, res) => {
     try {
         const solId = Number(req.params.id);
+        if (!Number.isInteger(solId) || solId <= 0) {
+            return res.status(400).json({ error: "ID de solicitud inválido." });
+        }
+
         const q = await pool.query("SELECT * FROM solicitudes WHERE id = $1", [solId]);
         const sol = q.rows[0];
 
@@ -305,6 +376,10 @@ router.put("/:id/confirmar-cliente", autenticarToken, async (req, res) => {
 router.delete("/:id/ocultar", autenticarToken, async (req, res) => {
     try {
         const solId = Number(req.params.id);
+        if (!Number.isInteger(solId) || solId <= 0) {
+            return res.status(400).json({ error: "ID de solicitud inválido." });
+        }
+
         const q = await pool.query("SELECT * FROM solicitudes WHERE id = $1", [solId]);
         const sol = q.rows[0];
         if (!sol) return res.status(404).json({ error: "Solicitud no encontrada." });

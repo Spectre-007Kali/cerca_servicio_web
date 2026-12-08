@@ -47,6 +47,12 @@ body.high-contrast {
    padding: 0;
 }
 
+html,
+body {
+   max-width: 100%;
+   overflow-x: hidden;
+}
+
 body {
    font-family: "Inter", system-ui, -apple-system, sans-serif;
    background: var(--bg);
@@ -56,6 +62,11 @@ body {
    display: flex;
    flex-direction: column;
    transition: background-color 0.28s ease, color 0.28s ease;
+}
+
+img {
+   max-width: 100%;
+   display: block;
 }
 
 h1,
@@ -300,7 +311,11 @@ button:not(:disabled):active {
    color: #ffffff;
 }
 
-body.high-contrast .btn-primary {
+body.high-contrast .btn-primary,
+body.high-contrast .cat-pill.active,
+body.high-contrast .tab-btn.active,
+body.high-contrast .pill-nav.active,
+body.high-contrast .tab-mini.active {
    color: #000000;
 }
 

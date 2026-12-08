@@ -19,10 +19,16 @@ if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+const MIME_A_EXT = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp"
+};
+
 const storage = multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, uploadsDir),
     filename: (req, file, cb) => {
-        const ext = path.extname(file.originalname || ".jpg").toLowerCase() || ".jpg";
+        const ext = MIME_A_EXT[file.mimetype] || ".jpg";
         cb(null, `perfil_${req.usuario.id}_${Date.now()}${ext}`);
     }
 });
@@ -31,11 +37,42 @@ const upload = multer({
     storage,
     limits: { fileSize: 3 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => {
-        const permitidos = ["image/jpeg", "image/png", "image/webp"];
-        if (permitidos.includes(file.mimetype)) cb(null, true);
+        if (MIME_A_EXT[file.mimetype]) cb(null, true);
         else cb(new Error("Formato no permitido. Usa JPG, PNG o WebP."));
     }
 });
+
+function eliminarArchivoLocalSiExiste(rutaPublica) {
+    if (!rutaPublica || typeof rutaPublica !== "string" || !rutaPublica.startsWith("/uploads/")) {
+        return;
+    }
+    const nombreArchivo = path.basename(rutaPublica);
+    const rutaCompleta = path.join(uploadsDir, nombreArchivo);
+    if (fs.existsSync(rutaCompleta)) {
+        try {
+            fs.unlinkSync(rutaCompleta);
+        } catch {
+            // Ignorar errores al limpiar archivo antiguo
+        }
+    }
+}
+
+function esUrlMapsValida(url) {
+    if (!url) return true;
+    try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== "https:") return false;
+        const host = parsed.hostname.toLowerCase();
+        return (
+            host === "maps.google.com" ||
+            host === "www.google.com" ||
+            host === "maps.app.goo.gl" ||
+            host === "goo.gl"
+        );
+    } catch {
+        return false;
+    }
+}
 
 const SINONIMOS_SERVICIO = {
     plomero: ["plomería", "fuga", "tubería", "baño", "agua", "tinaco", "llave"],
@@ -50,8 +87,8 @@ const SINONIMOS_SERVICIO = {
 
 router.get("/profesionales", async (req, res) => {
     try {
-        const q = String(req.query.q || "").trim().toLowerCase();
-        const categoria = String(req.query.categoria || "").trim().toLowerCase();
+        const q = String(req.query.q || "").trim().toLowerCase().slice(0, 100);
+        const categoria = String(req.query.categoria || "").trim().toLowerCase().slice(0, 60);
         const orden = String(req.query.orden || "relevancia").trim();
         const soloDisponibles = req.query.soloDisponibles === "1";
         const latCliente = req.query.lat !== undefined ? Number(req.query.lat) : null;
@@ -135,7 +172,7 @@ router.get("/profesionales", async (req, res) => {
             });
         }
 
-        if (maxKm > 0) {
+        if (maxKm > 0 && !Number.isNaN(maxKm)) {
             lista = lista.filter((p) => p.distancia_km !== null && p.distancia_km <= maxKm);
         }
 
@@ -206,16 +243,38 @@ router.put("/perfil", autenticarToken, async (req, res) => {
         const descripcion = String(req.body.descripcion || "").trim();
         const ubicacion = String(req.body.ubicacion || "").trim();
         const mapsUrl = String(req.body.maps_url || "").trim();
-        const lat = req.body.latitud !== "" && req.body.latitud !== null ? Number(req.body.latitud) : null;
-        const lng = req.body.longitud !== "" && req.body.longitud !== null ? Number(req.body.longitud) : null;
+        const lat = req.body.latitud !== "" && req.body.latitud !== null && req.body.latitud !== undefined
+            ? Number(req.body.latitud)
+            : null;
+        const lng = req.body.longitud !== "" && req.body.longitud !== null && req.body.longitud !== undefined
+            ? Number(req.body.longitud)
+            : null;
 
-        if (!nombre) {
-            return res.status(400).json({ error: "El nombre completo es obligatorio." });
+        if (nombre.length < 2 || nombre.length > 100) {
+            return res.status(400).json({ error: "El nombre completo debe tener entre 2 y 100 caracteres." });
         }
         if (!esTelefonoValido10(telLimpio)) {
             return res.status(400).json({
                 error: "El teléfono WhatsApp es obligatorio y debe tener exactamente 10 dígitos."
             });
+        }
+        if (servicio.length > 80) {
+            return res.status(400).json({ error: "La especialidad no puede exceder 80 caracteres." });
+        }
+        if (descripcion.length > 500) {
+            return res.status(400).json({ error: "La descripción no puede exceder 500 caracteres." });
+        }
+        if (ubicacion.length > 250) {
+            return res.status(400).json({ error: "La dirección no puede exceder 250 caracteres." });
+        }
+        if (mapsUrl.length > 400 || !esUrlMapsValida(mapsUrl)) {
+            return res.status(400).json({ error: "El enlace de ubicación debe ser una URL válida de Google Maps (https://)." });
+        }
+        if (lat !== null && (Number.isNaN(lat) || lat < -90 || lat > 90)) {
+            return res.status(400).json({ error: "Latitud geográfica inválida." });
+        }
+        if (lng !== null && (Number.isNaN(lng) || lng < -180 || lng > 180)) {
+            return res.status(400).json({ error: "Longitud geográfica inválida." });
         }
 
         const q = await pool.query(
@@ -237,8 +296,8 @@ router.put("/perfil", autenticarToken, async (req, res) => {
                 servicio,
                 descripcion,
                 cifrarTexto(ubicacion),
-                Number.isNaN(lat) ? null : lat,
-                Number.isNaN(lng) ? null : lng,
+                lat,
+                lng,
                 cifrarTexto(mapsUrl),
                 req.usuario.id
             ]
@@ -254,25 +313,43 @@ router.put("/perfil", autenticarToken, async (req, res) => {
     }
 });
 
-router.post("/perfil/foto", autenticarToken, upload.single("foto"), async (req, res) => {
-    try {
-        if (!req.file) {
-            return res.status(400).json({ error: "No se recibió ninguna imagen válida." });
+router.post("/perfil/foto", autenticarToken, (req, res) => {
+    upload.single("foto")(req, res, async (errUpload) => {
+        if (errUpload) {
+            if (errUpload.code === "LIMIT_FILE_SIZE") {
+                return res.status(400).json({ error: "La imagen excede el tamaño máximo permitido de 3 MB." });
+            }
+            return res.status(400).json({ error: errUpload.message || "Archivo de imagen inválido." });
         }
-        const rutaPublica = `/uploads/${req.file.filename}`;
-        await pool.query("UPDATE usuarios SET foto_perfil = $1 WHERE id = $2", [
-            rutaPublica,
-            req.usuario.id
-        ]);
-        res.json({ foto_perfil: rutaPublica });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: "Error al subir la fotografía." });
-    }
+
+        try {
+            if (!req.file) {
+                return res.status(400).json({ error: "No se recibió ninguna imagen válida." });
+            }
+
+            const prevQ = await pool.query("SELECT foto_perfil FROM usuarios WHERE id = $1", [req.usuario.id]);
+            const fotoAnterior = prevQ.rows[0]?.foto_perfil;
+
+            const rutaPublica = `/uploads/${req.file.filename}`;
+            await pool.query("UPDATE usuarios SET foto_perfil = $1 WHERE id = $2", [
+                rutaPublica,
+                req.usuario.id
+            ]);
+
+            eliminarArchivoLocalSiExiste(fotoAnterior);
+            res.json({ foto_perfil: rutaPublica });
+        } catch (err) {
+            console.error(err);
+            res.status(500).json({ error: "Error al subir la fotografía." });
+        }
+    });
 });
 
 router.put("/disponibilidad", autenticarToken, async (req, res) => {
     try {
+        if (req.usuario.tipo !== "profesional") {
+            return res.status(403).json({ error: "Solo los profesionales pueden cambiar su disponibilidad." });
+        }
         const disponible = Boolean(req.body.disponible);
         await pool.query("UPDATE usuarios SET disponible = $1 WHERE id = $2", [
             disponible,
@@ -287,14 +364,19 @@ router.put("/disponibilidad", autenticarToken, async (req, res) => {
 router.post("/reportar", autenticarToken, async (req, res) => {
     try {
         const reportadoId = Number(req.body.reportado_id);
-        const motivo = String(req.body.motivo || "").trim();
+        const motivo = String(req.body.motivo || "").trim().slice(0, 80);
         const detalle = String(req.body.detalle || "").trim();
 
-        if (!reportadoId || reportadoId === req.usuario.id) {
+        if (!Number.isInteger(reportadoId) || reportadoId <= 0 || reportadoId === req.usuario.id) {
             return res.status(400).json({ error: "Usuario reportado inválido." });
         }
         if (!motivo || detalle.length < 5 || detalle.length > 300) {
             return res.status(400).json({ error: "Describe el motivo con al menos 5 caracteres (máx. 300)." });
+        }
+
+        const existeQ = await pool.query("SELECT id FROM usuarios WHERE id = $1", [reportadoId]);
+        if (existeQ.rows.length === 0) {
+            return res.status(404).json({ error: "El usuario reportado no existe." });
         }
 
         await pool.query(
@@ -376,7 +458,12 @@ router.get("/mis-datos-arco", autenticarToken, async (req, res) => {
 
 router.delete("/cuenta", autenticarToken, async (req, res) => {
     try {
+        const prevQ = await pool.query("SELECT foto_perfil FROM usuarios WHERE id = $1", [req.usuario.id]);
+        const fotoAnterior = prevQ.rows[0]?.foto_perfil;
+
         await pool.query("DELETE FROM usuarios WHERE id = $1", [req.usuario.id]);
+        eliminarArchivoLocalSiExiste(fotoAnterior);
+
         res.json({ mensaje: "Tu cuenta y todos tus datos han sido eliminados permanentemente." });
     } catch (err) {
         console.error(err);

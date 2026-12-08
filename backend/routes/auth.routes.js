@@ -14,6 +14,12 @@ const {
 const router = express.Router();
 const googleClientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
 const googleClient = googleClientId ? new OAuth2Client(googleClientId) : null;
+const ES_PRODUCCION = process.env.NODE_ENV === "production";
+const BCRYPT_ROUNDS = 12;
+
+function esCorreoValido(correo) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo) && correo.length <= 150;
+}
 
 function firmarToken(usuario) {
     return jwt.sign(
@@ -35,11 +41,34 @@ router.get("/config-publica", (_req, res) => {
 router.post("/solicitar-codigo", async (req, res) => {
     try {
         const destino = String(req.body.destino || "").trim().toLowerCase();
-        const proposito = String(req.body.proposito || "registro").trim();
+        const proposito = String(req.body.proposito || "registro").trim().slice(0, 30);
 
-        if (!destino || !destino.includes("@")) {
+        if (!esCorreoValido(destino)) {
             return res.status(400).json({ error: "Ingresa un correo electrónico válido." });
         }
+
+        const recienteQ = await pool.query(
+            `SELECT expira_en FROM codigos_verificacion
+             WHERE destino = $1 AND usado = FALSE
+             ORDER BY id DESC LIMIT 1`,
+            [destino]
+        );
+        if (recienteQ.rows.length > 0) {
+            const creadoAprox = Number(recienteQ.rows[0].expira_en) - 10 * 60 * 1000;
+            const segundosTranscurridos = Math.floor((Date.now() - creadoAprox) / 1000);
+            if (segundosTranscurridos < 60) {
+                return res.status(429).json({
+                    error: `Espera ${60 - segundosTranscurridos} segundos antes de solicitar otro código.`
+                });
+            }
+        }
+
+        await pool.query(
+            `UPDATE codigos_verificacion
+             SET usado = TRUE
+             WHERE destino = $1 AND usado = FALSE`,
+            [destino]
+        );
 
         const codigo = String(Math.floor(100000 + Math.random() * 900000));
         const expiraEn = Date.now() + 10 * 60 * 1000;
@@ -56,7 +85,7 @@ router.post("/solicitar-codigo", async (req, res) => {
             mensaje: envio.enviado
                 ? "Código enviado a tu correo electrónico."
                 : "Código generado (modo desarrollo local).",
-            codigoDemo: envio.enviado ? undefined : codigo
+            codigoDemo: !envio.enviado && !ES_PRODUCCION ? codigo : undefined
         });
     } catch (err) {
         console.error(err);
@@ -93,13 +122,18 @@ router.post("/registro", async (req, res) => {
         const nombreLimpio = String(nombre).trim();
         const correoLimpio = String(correo).trim().toLowerCase();
         const telLimpio = limpiarTelefono10(telefono);
+        const preguntaLimpia = String(pregunta_seguridad).trim().slice(0, 150);
+        const respuestaLimpia = String(respuesta_seguridad).trim().toLowerCase();
 
-        if (!nombreLimpio || !correoLimpio || !password) {
-            return res.status(400).json({ error: "Completa todos los campos obligatorios." });
+        if (nombreLimpio.length < 2 || nombreLimpio.length > 100) {
+            return res.status(400).json({ error: "El nombre debe tener entre 2 y 100 caracteres." });
         }
-        if (!esPasswordSegura(password)) {
+        if (!esCorreoValido(correoLimpio)) {
+            return res.status(400).json({ error: "Correo electrónico inválido." });
+        }
+        if (!password || password.length > 128 || !esPasswordSegura(password)) {
             return res.status(400).json({
-                error: "La contraseña debe tener al menos 8 caracteres, incluyendo letras y números."
+                error: "La contraseña debe tener entre 8 y 128 caracteres, incluyendo letras y números."
             });
         }
         if (!esTelefonoValido10(telLimpio)) {
@@ -126,9 +160,9 @@ router.post("/registro", async (req, res) => {
 
         await pool.query("UPDATE codigos_verificacion SET usado = TRUE WHERE id = $1", [codQ.rows[0].id]);
 
-        const passHash = await bcrypt.hash(password, 10);
-        const respHash = respuesta_seguridad
-            ? await bcrypt.hash(String(respuesta_seguridad).trim().toLowerCase(), 10)
+        const passHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+        const respHash = respuestaLimpia
+            ? await bcrypt.hash(respuestaLimpia.slice(0, 150), BCRYPT_ROUNDS)
             : "";
 
         const tipoFinal = tipo === "profesional" ? "profesional" : "cliente";
@@ -147,14 +181,14 @@ router.post("/registro", async (req, res) => {
                 correoLimpio,
                 passHash,
                 tipoFinal,
-                tipoFinal === "profesional" ? String(servicio).trim() : "",
-                tipoFinal === "profesional" ? String(descripcion).trim() : "",
-                cifrarTexto(ubicacion),
-                latitud !== null && latitud !== "" ? Number(latitud) : null,
-                longitud !== null && longitud !== "" ? Number(longitud) : null,
-                cifrarTexto(maps_url),
+                tipoFinal === "profesional" ? String(servicio).trim().slice(0, 80) : "",
+                tipoFinal === "profesional" ? String(descripcion).trim().slice(0, 500) : "",
+                cifrarTexto(String(ubicacion).trim().slice(0, 250)),
+                latitud !== null && latitud !== "" && !Number.isNaN(Number(latitud)) ? Number(latitud) : null,
+                longitud !== null && longitud !== "" && !Number.isNaN(Number(longitud)) ? Number(longitud) : null,
+                cifrarTexto(String(maps_url).trim().slice(0, 400)),
                 telLimpio,
-                String(pregunta_seguridad).trim(),
+                preguntaLimpia,
                 respHash
             ]
         );
@@ -172,6 +206,10 @@ router.post("/login", async (req, res) => {
     try {
         const correo = String(req.body.correo || "").trim().toLowerCase();
         const password = String(req.body.password || "");
+
+        if (!esCorreoValido(correo) || !password || password.length > 128) {
+            return res.status(401).json({ error: "Correo o contraseña incorrectos." });
+        }
 
         const q = await pool.query("SELECT * FROM usuarios WHERE correo = $1", [correo]);
         const u = q.rows[0];
@@ -219,19 +257,26 @@ router.post("/google", async (req, res) => {
 
         if (credential && googleClient) {
             const ticket = await googleClient.verifyIdToken({
-                idToken: credential,
+                idToken: String(credential),
                 audience: googleClientId
             });
             const payload = ticket.getPayload();
-            correo = String(payload.email || "").toLowerCase();
-            nombre = String(payload.name || "Usuario Google");
-            foto = String(payload.picture || "");
-        } else {
+            if (!payload?.email_verified) {
+                return res.status(401).json({ error: "El correo de Google no está verificado." });
+            }
+            correo = String(payload.email || "").trim().toLowerCase();
+            nombre = String(payload.name || "Usuario Google").trim().slice(0, 100);
+            foto = String(payload.picture || "").trim().slice(0, 400);
+        } else if (!ES_PRODUCCION && !googleClient) {
             correo = String(req.body.correo || "").trim().toLowerCase();
-            nombre = String(req.body.nombre || "").trim();
-            if (!correo || !correo.includes("@") || !nombre) {
+            nombre = String(req.body.nombre || "").trim().slice(0, 100);
+            if (!esCorreoValido(correo) || nombre.length < 2) {
                 return res.status(400).json({ error: "Ingresa tu correo y nombre de Google." });
             }
+        } else {
+            return res.status(401).json({
+                error: "Token de autenticación de Google inválido o no configurado en el servidor."
+            });
         }
 
         const q = await pool.query("SELECT * FROM usuarios WHERE correo = $1", [correo]);
@@ -250,7 +295,7 @@ router.post("/google", async (req, res) => {
                     error: "Marca la casilla de Términos y Condiciones y Aviso de Privacidad para registrarte con Google."
                 });
             }
-            const passAleatorio = await bcrypt.hash(`google_${Date.now()}_${Math.random()}`, 10);
+            const passAleatorio = await bcrypt.hash(`google_${Date.now()}_${Math.random()}`, BCRYPT_ROUNDS);
             const ins = await pool.query(
                 `INSERT INTO usuarios (
                     nombre, correo, password_hash, tipo, foto_perfil,
@@ -286,12 +331,18 @@ router.post("/google", async (req, res) => {
 router.post("/pregunta-seguridad", async (req, res) => {
     try {
         const correo = String(req.body.correo || "").trim().toLowerCase();
+        if (!esCorreoValido(correo)) {
+            return res.status(400).json({ error: "Ingresa un correo electrónico válido." });
+        }
+
         const q = await pool.query(
             "SELECT pregunta_seguridad FROM usuarios WHERE correo = $1",
             [correo]
         );
         if (!q.rows[0]?.pregunta_seguridad) {
-            return res.status(404).json({ error: "No se encontró una pregunta de seguridad para ese correo." });
+            return res.status(400).json({
+                error: "No es posible recuperar esta cuenta mediante pregunta de seguridad."
+            });
         }
         res.json({ pregunta: q.rows[0].pregunta_seguridad });
     } catch {
@@ -305,16 +356,20 @@ router.post("/restablecer-password", async (req, res) => {
         const respuesta = String(req.body.respuesta || "").trim().toLowerCase();
         const nueva = String(req.body.nueva_password || "");
 
-        if (!esPasswordSegura(nueva)) {
+        if (!esCorreoValido(correo) || !respuesta || respuesta.length > 150) {
+            return res.status(400).json({ error: "Datos de recuperación inválidos." });
+        }
+
+        if (!nueva || nueva.length > 128 || !esPasswordSegura(nueva)) {
             return res.status(400).json({
-                error: "La nueva contraseña debe tener mínimo 8 caracteres, letras y números."
+                error: "La nueva contraseña debe tener entre 8 y 128 caracteres, letras y números."
             });
         }
 
         const q = await pool.query("SELECT * FROM usuarios WHERE correo = $1", [correo]);
         const u = q.rows[0];
         if (!u || !u.respuesta_seguridad_hash) {
-            return res.status(404).json({ error: "Cuenta no elegible para recuperación por pregunta." });
+            return res.status(400).json({ error: "No se pudo validar la recuperación de la cuenta." });
         }
 
         const valida = await bcrypt.compare(respuesta, u.respuesta_seguridad_hash);
@@ -322,7 +377,7 @@ router.post("/restablecer-password", async (req, res) => {
             return res.status(401).json({ error: "La respuesta de seguridad no coincide." });
         }
 
-        const nuevoHash = await bcrypt.hash(nueva, 10);
+        const nuevoHash = await bcrypt.hash(nueva, BCRYPT_ROUNDS);
         await pool.query(
             `UPDATE usuarios
              SET password_hash = $1,

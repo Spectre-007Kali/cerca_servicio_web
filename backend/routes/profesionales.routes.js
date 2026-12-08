@@ -4,12 +4,12 @@ const { autenticarToken } = require("../middleware/auth");
 
 const router = express.Router();
 
-router.get("/", async (req, res) => {
+router.get("/", async (_req, res) => {
     try {
         const q = await pool.query(`
             SELECT u.id, u.nombre, u.servicio, u.latitud, u.longitud,
-                   u.telefono, u.descripcion, u.foto_perfil, u.disponible,
-                   COALESCE(AVG(r.calificacion), 0) AS promedio_calificacion,
+                   u.descripcion, u.foto_perfil, u.disponible,
+                   COALESCE(ROUND(AVG(r.calificacion)::numeric, 1), 0) AS promedio_calificacion,
                    COUNT(r.id)::int AS total_resenas
             FROM usuarios u
             LEFT JOIN resenas r ON r.profesional_id = u.id
@@ -18,33 +18,43 @@ router.get("/", async (req, res) => {
             ORDER BY u.disponible DESC, promedio_calificacion DESC, u.id DESC
         `);
         res.json({ profesionales: q.rows });
-    } catch (error) {
+    } catch {
         res.status(500).json({ error: "Error al obtener profesionales." });
     }
 });
 
 router.patch("/disponibilidad", autenticarToken, async (req, res) => {
     try {
+        if (req.usuario.tipo !== "profesional") {
+            return res.status(403).json({ error: "Solo los profesionales pueden cambiar su disponibilidad." });
+        }
         const disp = Boolean(req.body.disponible);
         await pool.query(
             "UPDATE usuarios SET disponible = $1 WHERE id = $2 AND tipo = 'profesional'",
             [disp, req.usuario.id]
         );
         res.json({ disponible: disp });
-    } catch (error) {
+    } catch {
         res.status(500).json({ error: "No se pudo cambiar la disponibilidad." });
     }
 });
 
 router.get("/:id/horas-ocupadas", async (req, res) => {
     try {
-        const { fecha } = req.query;
-        const q = await pool.query(`
-            SELECT hora FROM solicitudes
-            WHERE profesional_id = $1 AND fecha = $2 AND estado IN ('pendiente', 'aceptada')
-        `, [req.params.id, fecha]);
-        res.json({ horasOcupadas: q.rows.map(r => r.hora) });
-    } catch (error) {
+        const profesionalId = Number(req.params.id);
+        const fecha = String(req.query.fecha || "").trim();
+
+        if (!Number.isInteger(profesionalId) || profesionalId <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+            return res.status(400).json({ error: "Parámetros de profesional o fecha inválidos." });
+        }
+
+        const q = await pool.query(
+            `SELECT hora FROM solicitudes
+             WHERE profesional_id = $1 AND fecha = $2 AND estado IN ('pendiente', 'aceptada')`,
+            [profesionalId, fecha]
+        );
+        res.json({ horasOcupadas: q.rows.map((r) => r.hora) });
+    } catch {
         res.status(500).json({ error: "Error al consultar agenda." });
     }
 });

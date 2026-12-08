@@ -1,7 +1,17 @@
 const express = require("express");
+const crypto = require("crypto");
 const { pool, crearNotificacion } = require("../config/db");
 
 const router = express.Router();
+
+function compararSecretoSeguro(recibido, esperado) {
+    const bufA = Buffer.from(String(recibido || ""), "utf8");
+    const bufB = Buffer.from(String(esperado || ""), "utf8");
+    if (bufA.length !== bufB.length || bufA.length === 0) {
+        return false;
+    }
+    return crypto.timingSafeEqual(bufA, bufB);
+}
 
 function validarAdmin(req, res, next) {
     const secretoConfigurado = String(process.env.ADMIN_SECRET || "").trim();
@@ -12,7 +22,7 @@ function validarAdmin(req, res, next) {
             error: "El panel administrativo no está habilitado (falta ADMIN_SECRET en el servidor)."
         });
     }
-    if (!secretoRecibido || secretoRecibido !== secretoConfigurado) {
+    if (!compararSecretoSeguro(secretoRecibido, secretoConfigurado)) {
         return res.status(401).json({ error: "Clave de administración inválida." });
     }
     next();
@@ -71,6 +81,10 @@ router.get("/resumen", async (_req, res) => {
 router.get("/usuarios/:id/expediente", async (req, res) => {
     try {
         const userId = Number(req.params.id);
+        if (!Number.isInteger(userId) || userId <= 0) {
+            return res.status(400).json({ error: "ID de usuario inválido." });
+        }
+
         const [uQ, repsQ, statsQ] = await Promise.all([
             pool.query(
                 `SELECT id, nombre, correo, tipo, servicio, telefono, reportes_count,
@@ -117,8 +131,12 @@ router.get("/usuarios/:id/expediente", async (req, res) => {
 router.put("/usuarios/:id/suspension", async (req, res) => {
     try {
         const userId = Number(req.params.id);
+        if (!Number.isInteger(userId) || userId <= 0) {
+            return res.status(400).json({ error: "ID de usuario inválido." });
+        }
+
         const suspender = Boolean(req.body.suspendido);
-        const motivo = String(req.body.motivo || "").trim();
+        const motivo = String(req.body.motivo || "").trim().slice(0, 300);
 
         if (suspender && motivo.length < 4) {
             return res.status(400).json({
@@ -140,13 +158,13 @@ router.put("/usuarios/:id/suspension", async (req, res) => {
             return res.status(404).json({ error: "Usuario no encontrado." });
         }
 
-        if (!suspender) {
-            await crearNotificacion(
-                userId,
-                "Cuenta reactivada",
-                "Tu cuenta ha sido reactivada por el equipo de moderación."
-            );
-        }
+        await crearNotificacion(
+            userId,
+            suspender ? "Cuenta suspendida" : "Cuenta reactivada",
+            suspender
+                ? `Tu cuenta fue suspendida por moderación. Motivo: ${motivo}`
+                : "Tu cuenta ha sido reactivada por el equipo de moderación."
+        );
 
         res.json({
             mensaje: suspender
@@ -163,6 +181,10 @@ router.put("/usuarios/:id/suspension", async (req, res) => {
 router.put("/reportes/:id/resolver", async (req, res) => {
     try {
         const reporteId = Number(req.params.id);
+        if (!Number.isInteger(reporteId) || reporteId <= 0) {
+            return res.status(400).json({ error: "ID de reporte inválido." });
+        }
+
         const q = await pool.query(
             "UPDATE reportes_usuarios SET resuelto = TRUE WHERE id = $1 RETURNING id",
             [reporteId]

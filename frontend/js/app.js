@@ -40,6 +40,38 @@ function $(id) {
     return document.getElementById(id);
 }
 
+function escaparHtml(valor) {
+    return String(valor ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function escaparAtributoJs(valor) {
+    return String(valor ?? "")
+        .replace(/\\/g, "\\\\")
+        .replace(/'/g, "\\'")
+        .replace(/"/g, "&quot;")
+        .replace(/\r?\n/g, " ");
+}
+
+function sanitizarUrlSegura(url) {
+    const u = String(url ?? "").trim();
+    if (!u) return "";
+    if (u.startsWith("https://")) return u;
+    return "";
+}
+
+function obtenerFechaHoyLocal() {
+    const ahora = new Date();
+    const y = ahora.getFullYear();
+    const m = String(ahora.getMonth() + 1).padStart(2, "0");
+    const d = String(ahora.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
 function mostrarToast(mensaje, tipo = "info") {
     const cont = $("toastContainer");
     const div = document.createElement("div");
@@ -154,7 +186,10 @@ function hayCambiosSinGuardarEnPerfil() {
 }
 
 function avatarUrl(foto, nombre = "U") {
-    if (foto) return foto;
+    const f = String(foto || "").trim();
+    if (f && (f.startsWith("/uploads/") || f.startsWith("https://") || f.startsWith("data:image/"))) {
+        return f;
+    }
     const inicial = encodeURIComponent((nombre || "U").charAt(0).toUpperCase());
     return `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'><rect width='100%' height='100%' fill='%231e3a8a'/><text x='50%' y='54%' font-size='42' fill='white' font-family='sans-serif' text-anchor='middle' dominant-baseline='middle'>${inicial}</text></svg>`;
 }
@@ -239,40 +274,50 @@ async function cargarEstadisticasProfesional() {
 
 function construirTarjetaEspecialista(p, esPrivado = false) {
     const tagClass = claseTagServicio(p.servicio);
+    const nombreEsc = escaparHtml(p.nombre);
+    const servicioEsc = escaparHtml(p.servicio || "Especialista");
+    const descEsc = escaparHtml(p.descripcion || "Especialista verificado en SEROF.");
+    const resenaRecorte = p.ultima_resena
+        ? escaparHtml(`${p.ultima_resena.slice(0, 95)}${p.ultima_resena.length > 95 ? "..." : ""}`)
+        : "";
+    const nombreJs = escaparAtributoJs(p.nombre);
+    const servicioJs = escaparAtributoJs(p.servicio || "");
+    const idNum = Number(p.id);
+
     return `
         <article class="pro-card">
             <div class="pro-head">
                 <div class="avatar-wrap">
-                    <img src="${avatarUrl(p.foto_perfil, p.nombre)}" alt="${p.nombre}" class="avatar-sm" />
+                    <img src="${escaparHtml(avatarUrl(p.foto_perfil, p.nombre))}" alt="${nombreEsc}" class="avatar-sm" />
                     <span class="status-dot ${p.disponible ? "on" : "off"}" title="${p.disponible ? "Disponible" : "No disponible"}"></span>
                 </div>
                 <div>
-                    <h4>${p.nombre}</h4>
-                    <span class="pill ${tagClass}">${p.servicio || "Especialista"}</span>
+                    <h4>${nombreEsc}</h4>
+                    <span class="pill ${tagClass}">${servicioEsc}</span>
                 </div>
             </div>
-            <p class="muted">${p.descripcion || "Especialista verificado en SEROF."}</p>
-            ${p.ultima_resena ? `<div class="quote-mini">"${p.ultima_resena.slice(0, 95)}${p.ultima_resena.length > 95 ? "..." : ""}"</div>` : ""}
+            <p class="muted">${descEsc}</p>
+            ${resenaRecorte ? `<div class="quote-mini">"${resenaRecorte}"</div>` : ""}
             <div class="pro-meta">
-                <span>★ ${p.promedio_calificacion} (${p.total_resenas}) • ${p.trabajos_completados || 0} trabajos</span>
-                ${p.distancia_km !== null && p.distancia_km !== undefined ? `<span>A ${p.distancia_km} km</span>` : ""}
+                <span>★ ${Number(p.promedio_calificacion || 0)} (${Number(p.total_resenas || 0)}) • ${Number(p.trabajos_completados || 0)} trabajos</span>
+                ${p.distancia_km !== null && p.distancia_km !== undefined ? `<span>A ${Number(p.distancia_km)} km</span>` : ""}
                 <span class="${p.disponible ? "status-ok" : "status-off"}">
                     ${p.disponible ? "Disponible" : "Ocupado"}
                 </span>
             </div>
             ${!esPrivado ? `<small class="privacy-note">Ubicación y teléfono protegidos hasta solicitar servicio</small>` : ""}
             <div class="pro-actions">
-                <button type="button" class="btn-mini" onclick="verResenas(${p.id}, '${p.nombre.replace(/'/g, "")}')">Reseñas</button>
+                <button type="button" class="btn-mini" onclick="verResenas(${idNum}, '${nombreJs}')">Reseñas</button>
                 ${
                     !esPrivado
                         ? `<a href="#bloqueAcceso" class="btn-primary btn-sm">Ingresar para solicitar</a>`
-                        : usuarioActual?.tipo === "cliente" && p.disponible && p.id !== usuarioActual.id
-                          ? `<button type="button" class="btn-primary btn-sm" onclick="abrirModalCita(${p.id}, '${p.nombre.replace(/'/g, "")}', '${(p.servicio || "").replace(/'/g, "")}')">Solicitar cita</button>`
+                        : usuarioActual?.tipo === "cliente" && p.disponible && idNum !== Number(usuarioActual.id)
+                          ? `<button type="button" class="btn-primary btn-sm" onclick="abrirModalCita(${idNum}, '${nombreJs}', '${servicioJs}')">Solicitar cita</button>`
                           : ""
                 }
                 ${
-                    esPrivado && p.id !== usuarioActual?.id
-                        ? `<button type="button" class="btn-mini danger-outline" onclick="abrirModalReportar(${p.id}, '${p.nombre.replace(/'/g, "")}')">Reportar</button>`
+                    esPrivado && idNum !== Number(usuarioActual?.id)
+                        ? `<button type="button" class="btn-mini danger-outline" onclick="abrirModalReportar(${idNum}, '${nombreJs}')">Reportar</button>`
                         : ""
                 }
             </div>
@@ -367,8 +412,8 @@ window.verResenas = async function (profId, nombre) {
                   .map(
                       (r) => `
                 <div class="item-box">
-                    <strong>${r.cliente_nombre}</strong> — ★ ${r.calificacion}/5
-                    <p>${r.comentario || "Sin comentario adicional."}</p>
+                    <strong>${escaparHtml(r.cliente_nombre)}</strong> — ★ ${Number(r.calificacion)}/5
+                    <p>${escaparHtml(r.comentario || "Sin comentario adicional.")}</p>
                 </div>
             `
                   )
@@ -386,7 +431,7 @@ function actualizarResumenCita() {
     const hora = $("citaHora").value;
     $("resumenCitaBox").innerHTML = `
         <strong>Resumen de solicitud:</strong>
-        <span>Especialista: ${nombre} • Fecha: ${fecha || "Por definir"} • Horario: ${hora || "Por definir"}</span>
+        <span>Especialista: ${escaparHtml(nombre)} • Fecha: ${escaparHtml(fecha || "Por definir")} • Horario: ${escaparHtml(hora || "Por definir")}</span>
     `;
 }
 
@@ -394,7 +439,7 @@ window.abrirModalCita = async function (profId, nombre, servicio = "") {
     $("citaProfId").value = profId;
     $("tituloModalCita").textContent = `Solicitar cita con ${nombre}`;
     $("tituloModalCita").dataset.nombre = `${nombre}${servicio ? ` (${servicio})` : ""}`;
-    const hoy = new Date().toISOString().split("T")[0];
+    const hoy = obtenerFechaHoyLocal();
     $("citaFecha").min = hoy;
     $("citaFecha").value = hoy;
     $("citaDescripcion").value = "";
@@ -413,8 +458,8 @@ async function cargarSlotsCita() {
         $("citaHora").innerHTML = data.slots
             .map(
                 (s) => `
-            <option value="${s.hora}" ${s.disponible ? "" : "disabled"}>
-                ${s.hora} ${s.disponible ? "" : `(${s.motivo})`}
+            <option value="${escaparHtml(s.hora)}" ${s.disponible ? "" : "disabled"}>
+                ${escaparHtml(s.hora)} ${s.disponible ? "" : `(${escaparHtml(s.motivo)})`}
             </option>
         `
             )
@@ -428,7 +473,7 @@ async function cargarSlotsCita() {
 window.abrirModalReagendar = async function (solId, profId, fechaActual) {
     $("reagendarSolId").value = solId;
     $("reagendarProfId").value = profId;
-    const hoy = new Date().toISOString().split("T")[0];
+    const hoy = obtenerFechaHoyLocal();
     $("reagendarFecha").min = hoy;
     $("reagendarFecha").value = fechaActual >= hoy ? fechaActual : hoy;
     abrirModal("modalReagendar");
@@ -444,8 +489,8 @@ async function cargarSlotsReagendar() {
         $("reagendarHora").innerHTML = data.slots
             .map(
                 (s) => `
-            <option value="${s.hora}" ${s.disponible ? "" : "disabled"}>
-                ${s.hora} ${s.disponible ? "" : `(${s.motivo})`}
+            <option value="${escaparHtml(s.hora)}" ${s.disponible ? "" : "disabled"}>
+                ${escaparHtml(s.hora)} ${s.disponible ? "" : `(${escaparHtml(s.motivo)})`}
             </option>
         `
             )
@@ -492,34 +537,48 @@ async function cargarSolicitudes() {
         cont.innerHTML = filtrada
             .map((s) => {
                 const activa = s.estado === "pendiente" || s.estado === "aceptada";
+                const solIdNum = Number(s.id);
+                const profIdNum = Number(s.profesional_id);
                 const contraparteNombre = esCliente ? s.profesional_nombre : s.cliente_nombre;
-                const contraparteId = esCliente ? s.profesional_id : s.cliente_id;
-                const telContraparte = esCliente ? s.profesional_telefono : s.cliente_telefono;
-                const ubiContraparte = esCliente ? s.profesional_ubicacion : s.cliente_ubicacion;
-                const mapsContraparte = esCliente ? s.profesional_maps_url : s.cliente_maps_url;
-                const waUrl = telContraparte ? `https://wa.me/52${telContraparte}` : "";
+                const contraparteId = Number(esCliente ? s.profesional_id : s.cliente_id);
+                const telRaw = String(esCliente ? s.profesional_telefono : s.cliente_telefono || "").replace(/\D/g, "");
+                const ubiRaw = String(esCliente ? s.profesional_ubicacion : s.cliente_ubicacion || "");
+                const mapsSegura = sanitizarUrlSegura(esCliente ? s.profesional_maps_url : s.cliente_maps_url);
+                const waUrl = /^\d{10}$/.test(telRaw) ? `https://wa.me/52${telRaw}` : "";
+
+                const contraparteNombreEsc = escaparHtml(contraparteNombre);
+                const contraparteNombreJs = escaparAtributoJs(contraparteNombre);
+                const servicioEsc = escaparHtml(s.profesional_servicio || "");
+                const fechaEsc = escaparHtml(s.fecha);
+                const fechaJs = escaparAtributoJs(s.fecha);
+                const horaEsc = escaparHtml(s.hora);
+                const estadoEsc = escaparHtml(s.estado);
+                const descEsc = escaparHtml(s.descripcion);
+                const motivoCancEsc = escaparHtml(s.motivo_cancelacion || "");
+                const ubiEsc = escaparHtml(ubiRaw);
+                const ubiJs = escaparAtributoJs(ubiRaw);
 
                 return `
                 <article class="item-box">
                     <div class="item-head">
                         <div>
-                            <strong>${contraparteNombre}</strong> ${esCliente ? `(${s.profesional_servicio})` : "(Cliente)"}
-                            <div class="muted">Fecha: ${s.fecha} • Hora: ${s.hora} ${s.reagendada_conteo > 0 ? "• (Reagendada)" : ""}</div>
+                            <strong>${contraparteNombreEsc}</strong> ${esCliente ? `(${servicioEsc})` : "(Cliente)"}
+                            <div class="muted">Fecha: ${fechaEsc} • Hora: ${horaEsc} ${Number(s.reagendada_conteo) > 0 ? "• (Reagendada)" : ""}</div>
                         </div>
-                        <span class="badge-estado estado-${s.estado}">${s.estado.toUpperCase()}</span>
+                        <span class="badge-estado estado-${estadoEsc}">${estadoEsc.toUpperCase()}</span>
                     </div>
-                    <p>${s.descripcion}</p>
-                    ${s.estado === "cancelada" && s.motivo_cancelacion ? `<small class="muted">Motivo de cancelación: ${s.motivo_cancelacion}</small>` : ""}
+                    <p>${descEsc}</p>
+                    ${s.estado === "cancelada" && motivoCancEsc ? `<small class="muted">Motivo de cancelación: ${motivoCancEsc}</small>` : ""}
 
                     ${
                         activa
                             ? `<div class="privacy-box">
-                                <div><strong>Ubicación:</strong> ${ubiContraparte || "Sin referencia textual"}</div>
+                                <div><strong>Ubicación:</strong> ${ubiEsc || "Sin referencia textual"}</div>
                                 <div class="inline-group wrap-group">
-                                    ${ubiContraparte ? `<button type="button" class="btn-mini" onclick="copiarTextoRapido('${ubiContraparte.replace(/'/g, "")}', 'Dirección')">Copiar dirección</button>` : ""}
-                                    ${mapsContraparte ? `<a href="${mapsContraparte}" target="_blank" rel="noopener" class="btn-mini">Abrir mapa</a>` : ""}
-                                    ${telContraparte ? `<button type="button" class="btn-mini" onclick="copiarTextoRapido('${telContraparte}', 'Teléfono')">Copiar tel (${telContraparte})</button>` : ""}
-                                    ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener" class="btn-mini btn-wa">WhatsApp</a>` : ""}
+                                    ${ubiRaw ? `<button type="button" class="btn-mini" onclick="copiarTextoRapido('${ubiJs}', 'Dirección')">Copiar dirección</button>` : ""}
+                                    ${mapsSegura ? `<a href="${escaparHtml(mapsSegura)}" target="_blank" rel="noopener noreferrer" class="btn-mini">Abrir mapa</a>` : ""}
+                                    ${telRaw ? `<button type="button" class="btn-mini" onclick="copiarTextoRapido('${telRaw}', 'Teléfono')">Copiar tel (${telRaw})</button>` : ""}
+                                    ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="btn-mini btn-wa">WhatsApp</a>` : ""}
                                 </div>
                                </div>`
                             : `<small class="privacy-note">Ubicación y teléfono ocultos automáticamente por privacidad</small>`
@@ -528,40 +587,40 @@ async function cargarSolicitudes() {
                     <div class="pro-actions">
                         ${
                             !esCliente && s.estado === "pendiente"
-                                ? `<button type="button" class="btn-primary btn-sm" onclick="cambiarEstadoSol(${s.id}, 'aceptada')">Aceptar solicitud</button>`
+                                ? `<button type="button" class="btn-primary btn-sm" onclick="cambiarEstadoSol(${solIdNum}, 'aceptada')">Aceptar solicitud</button>`
                                 : ""
                         }
                         ${
                             !esCliente && s.estado === "aceptada"
-                                ? `<button type="button" class="btn-primary btn-sm" onclick="cambiarEstadoSol(${s.id}, 'completada')">Marcar completada</button>`
+                                ? `<button type="button" class="btn-primary btn-sm" onclick="cambiarEstadoSol(${solIdNum}, 'completada')">Marcar completada</button>`
                                 : ""
                         }
                         ${
                             activa
-                                ? `<button type="button" class="btn-mini" onclick="abrirModalReagendar(${s.id}, ${s.profesional_id}, '${s.fecha}')">Reagendar</button>`
+                                ? `<button type="button" class="btn-mini" onclick="abrirModalReagendar(${solIdNum}, ${profIdNum}, '${fechaJs}')">Reagendar</button>`
                                 : ""
                         }
                         ${
                             activa
-                                ? `<button type="button" class="btn-mini danger-outline" onclick="abrirModalCancelarCita(${s.id})">Cancelar</button>`
+                                ? `<button type="button" class="btn-mini danger-outline" onclick="abrirModalCancelarCita(${solIdNum})">Cancelar</button>`
                                 : ""
                         }
                         ${
                             esCliente && s.estado === "completada" && !s.confirmada_cliente
-                                ? `<button type="button" class="btn-primary btn-sm" onclick="confirmarServicioCliente(${s.id})">Confirmar servicio realizado</button>`
+                                ? `<button type="button" class="btn-primary btn-sm" onclick="confirmarServicioCliente(${solIdNum})">Confirmar servicio realizado</button>`
                                 : ""
                         }
                         ${
                             esCliente && s.estado === "completada" && s.confirmada_cliente && !s.resena_id
-                                ? `<button type="button" class="btn-secondary btn-sm" onclick="abrirModalResena(${s.id})">Calificar servicio</button>`
+                                ? `<button type="button" class="btn-secondary btn-sm" onclick="abrirModalResena(${solIdNum})">Calificar servicio</button>`
                                 : ""
                         }
                         ${
                             s.estado === "completada" || s.estado === "cancelada"
-                                ? `<button type="button" class="btn-mini" onclick="ocultarSolicitud(${s.id})">Eliminar del historial</button>`
+                                ? `<button type="button" class="btn-mini" onclick="ocultarSolicitud(${solIdNum})">Eliminar del historial</button>`
                                 : ""
                         }
-                        <button type="button" class="btn-mini danger-outline" onclick="abrirModalReportar(${contraparteId}, '${contraparteNombre.replace(/'/g, "")}')">Reportar</button>
+                        <button type="button" class="btn-mini danger-outline" onclick="abrirModalReportar(${contraparteId}, '${contraparteNombreJs}')">Reportar</button>
                     </div>
                 </article>
             `;
@@ -714,8 +773,8 @@ async function cargarNotificaciones() {
                   .map(
                       (n) => `
                 <div class="item-box ${n.leida ? "" : "notif-unread"}" onclick="irDesdeNotificacion()">
-                    <strong>${n.titulo}</strong>
-                    <p>${n.mensaje}</p>
+                    <strong>${escaparHtml(n.titulo)}</strong>
+                    <p>${escaparHtml(n.mensaje)}</p>
                 </div>
             `
                   )
@@ -835,14 +894,14 @@ function renderUsuariosAdminFiltrados() {
             <div class="item-box">
                 <div class="item-head">
                     <div>
-                        <strong>${u.nombre}</strong> (${u.tipo}) — <span class="muted">${u.correo}</span>
-                        <div class="muted">Tel: ${u.telefono || "Sin registrar"} • Completadas: ${u.citas_completadas} • Canceladas: ${u.citas_canceladas}</div>
-                        ${u.suspendido && u.motivo_suspension ? `<small class="status-off">Motivo suspensión: ${u.motivo_suspension}</small>` : ""}
+                        <strong>${escaparHtml(u.nombre)}</strong> (${escaparHtml(u.tipo)}) — <span class="muted">${escaparHtml(u.correo)}</span>
+                        <div class="muted">Tel: ${escaparHtml(u.telefono || "Sin registrar")} • Completadas: ${Number(u.citas_completadas || 0)} • Canceladas: ${Number(u.citas_canceladas || 0)}</div>
+                        ${u.suspendido && u.motivo_suspension ? `<small class="status-off">Motivo suspensión: ${escaparHtml(u.motivo_suspension)}</small>` : ""}
                     </div>
                     <div class="pro-actions">
-                        <button type="button" class="btn-mini" onclick="verExpedienteAdmin(${u.id})">Expediente</button>
+                        <button type="button" class="btn-mini" onclick="verExpedienteAdmin(${Number(u.id)})">Expediente</button>
                         <button type="button" class="btn-mini ${u.suspendido ? "" : "danger-outline"}"
-                            onclick="toggleSuspensionAdmin(${u.id}, ${!u.suspendido})">
+                            onclick="toggleSuspensionAdmin(${Number(u.id)}, ${!u.suspendido})">
                             ${u.suspendido ? "Reactivar" : "Suspender"}
                         </button>
                     </div>
@@ -866,10 +925,10 @@ async function cargarPanelAdmin() {
 
         const m = data.metricas;
         $("adminMetricas").innerHTML = `
-            <div class="metric-card"><strong>${m.usuarios}</strong><span>Usuarios</span></div>
-            <div class="metric-card"><strong>${m.solicitudes}</strong><span>Solicitudes</span></div>
-            <div class="metric-card"><strong>${m.reportesPendientes}</strong><span>Reportes pendientes</span></div>
-            <div class="metric-card"><strong>${m.cuentasSuspendidas}</strong><span>Suspendidos</span></div>
+            <div class="metric-card"><strong>${Number(m.usuarios || 0)}</strong><span>Usuarios</span></div>
+            <div class="metric-card"><strong>${Number(m.solicitudes || 0)}</strong><span>Solicitudes</span></div>
+            <div class="metric-card"><strong>${Number(m.reportesPendientes || 0)}</strong><span>Reportes pendientes</span></div>
+            <div class="metric-card"><strong>${Number(m.cuentasSuspendidas || 0)}</strong><span>Suspendidos</span></div>
         `;
 
         $("adminListaReportes").innerHTML = data.reportes.length
@@ -878,20 +937,20 @@ async function cargarPanelAdmin() {
                       (r) => `
                 <div class="item-box">
                     <div class="item-head">
-                        <strong>${r.reportado_nombre} (${r.reportado_correo})</strong>
+                        <strong>${escaparHtml(r.reportado_nombre)} (${escaparHtml(r.reportado_correo)})</strong>
                         <span class="pill">${r.resuelto ? "Revisado" : "Pendiente"}</span>
                     </div>
-                    <p><strong>Motivo:</strong> ${r.motivo} — ${r.detalle}</p>
-                    <small class="muted">Reportado por: ${r.reportante_nombre} • Total reportes: ${r.reportes_count}</small>
+                    <p><strong>Motivo:</strong> ${escaparHtml(r.motivo)} — ${escaparHtml(r.detalle)}</p>
+                    <small class="muted">Reportado por: ${escaparHtml(r.reportante_nombre)} • Total reportes: ${Number(r.reportes_count || 0)}</small>
                     <div class="pro-actions">
-                        <button type="button" class="btn-mini" onclick="verExpedienteAdmin(${r.reportado_id})">Ver expediente</button>
+                        <button type="button" class="btn-mini" onclick="verExpedienteAdmin(${Number(r.reportado_id)})">Ver expediente</button>
                         ${
                             !r.resuelto
-                                ? `<button type="button" class="btn-mini" onclick="resolverReporteAdmin(${r.id})">Marcar revisado</button>`
+                                ? `<button type="button" class="btn-mini" onclick="resolverReporteAdmin(${Number(r.id)})">Marcar revisado</button>`
                                 : ""
                         }
                         <button type="button" class="btn-mini ${r.suspendido ? "" : "danger-outline"}"
-                            onclick="toggleSuspensionAdmin(${r.reportado_id}, ${!r.suspendido})">
+                            onclick="toggleSuspensionAdmin(${Number(r.reportado_id)}, ${!r.suspendido})">
                             ${r.suspendido ? "Reactivar cuenta" : "Suspender cuenta"}
                         </button>
                     </div>
@@ -916,11 +975,11 @@ window.verExpedienteAdmin = async function (userId) {
         $("tituloExpedienteAdmin").textContent = `Expediente de ${u.nombre}`;
         $("contenidoExpedienteAdmin").innerHTML = `
             <div class="summary-box">
-                <div><strong>Correo:</strong> ${u.correo} • <strong>Rol:</strong> ${u.tipo}</div>
-                <div><strong>Teléfono:</strong> ${u.telefono || "No registrado"}</div>
-                <div><strong>Registro:</strong> ${new Date(u.creado_en).toLocaleDateString("es-MX")} • <strong>Términos:</strong> ${u.version_terminos || "N/A"}</div>
-                <div><strong>Historial de citas:</strong> ${exp.citas.completadas} completadas, ${exp.citas.canceladas} canceladas, ${exp.citas.activas} activas</div>
-                <div><strong>Estado:</strong> ${u.suspendido ? `Suspendida (${u.motivo_suspension || "Sin motivo"})` : "Activa"}</div>
+                <div><strong>Correo:</strong> ${escaparHtml(u.correo)} • <strong>Rol:</strong> ${escaparHtml(u.tipo)}</div>
+                <div><strong>Teléfono:</strong> ${escaparHtml(u.telefono || "No registrado")}</div>
+                <div><strong>Registro:</strong> ${new Date(u.creado_en).toLocaleDateString("es-MX")} • <strong>Términos:</strong> ${escaparHtml(u.version_terminos || "N/A")}</div>
+                <div><strong>Historial de citas:</strong> ${Number(exp.citas.completadas || 0)} completadas, ${Number(exp.citas.canceladas || 0)} canceladas, ${Number(exp.citas.activas || 0)} activas</div>
+                <div><strong>Estado:</strong> ${u.suspendido ? `Suspendida (${escaparHtml(u.motivo_suspension || "Sin motivo")})` : "Activa"}</div>
             </div>
             <h4>Reportes recibidos (${exp.reportes_recibidos.length})</h4>
             ${
@@ -929,8 +988,8 @@ window.verExpedienteAdmin = async function (userId) {
                           .map(
                               (r) => `
                         <div class="item-box">
-                            <strong>${r.motivo}</strong> <small class="muted">por ${r.reportante_nombre}</small>
-                            <p>${r.detalle}</p>
+                            <strong>${escaparHtml(r.motivo)}</strong> <small class="muted">por ${escaparHtml(r.reportante_nombre)}</small>
+                            <p>${escaparHtml(r.detalle)}</p>
                         </div>
                     `
                           )

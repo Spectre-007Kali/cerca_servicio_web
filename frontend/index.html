@@ -6,6 +6,8 @@
    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
    <title>SEROF | Servicios Profesionales Locales</title>
    <meta name="theme-color" content="#1e3a8a" />
+   <link rel="icon" type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231e3a8a'/%3E%3Ctext x='50%25' y='54%25' font-size='36' font-weight='800' fill='white' font-family='sans-serif' text-anchor='middle' dominant-baseline='middle'%3ES%3C/text%3E%3C/svg%3E" />
    <link rel="manifest" href="/manifest.json" />
    <link rel="preconnect" href="https://fonts.googleapis.com" />
    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -135,11 +137,12 @@
          <form id="formLogin" class="form-grid">
             <div class="field">
                <label for="loginCorreo">Correo electrónico</label>
-               <input type="email" id="loginCorreo" required placeholder="tu.correo@ejemplo.com" />
+               <input type="email" id="loginCorreo" autocomplete="email" required placeholder="tu.correo@ejemplo.com" />
             </div>
             <div class="field">
                <label for="loginPassword">Contraseña</label>
-               <input type="password" id="loginPassword" required placeholder="••••••••" />
+               <input type="password" id="loginPassword" autocomplete="current-password" required
+                  placeholder="••••••••" />
             </div>
             <button type="submit" class="btn-primary full">Entrar a mi cuenta</button>
 
@@ -186,31 +189,32 @@
 
             <div class="field">
                <label for="regNombre">Nombre completo</label>
-               <input type="text" id="regNombre" required placeholder="Ej. Juan Pérez" />
+               <input type="text" id="regNombre" autocomplete="name" required placeholder="Ej. Juan Pérez" />
             </div>
 
             <div class="field">
                <label for="regCorreo">Correo electrónico</label>
                <div class="inline-group">
-                  <input type="email" id="regCorreo" required placeholder="correo@ejemplo.com" />
+                  <input type="email" id="regCorreo" autocomplete="email" required placeholder="correo@ejemplo.com" />
                   <button type="button" class="btn-secondary" id="btnEnviarCodigo">Enviar código</button>
                </div>
             </div>
 
             <div class="field">
                <label for="regCodigo">Código de verificación (6 dígitos)</label>
-               <input type="text" id="regCodigo" maxlength="6" required placeholder="123456" />
+               <input type="text" id="regCodigo" inputmode="numeric" maxlength="6" required placeholder="123456" />
             </div>
 
             <div class="field">
                <label for="regPassword">Contraseña (mín. 8 caracteres, letras y números)</label>
-               <input type="password" id="regPassword" minlength="8" required placeholder="Ej. Serof2026" />
+               <input type="password" id="regPassword" autocomplete="new-password" minlength="8" required
+                  placeholder="Ej. Serof2026" />
             </div>
 
             <div class="field">
                <label for="regTelefono">Teléfono WhatsApp (10 dígitos obligatorios)</label>
-               <input type="tel" id="regTelefono" maxlength="10" pattern="\d{10}" required
-                  placeholder="Ej. 9931234567" />
+               <input type="tel" id="regTelefono" inputmode="numeric" autocomplete="tel" maxlength="10" pattern="\d{10}"
+                  required placeholder="Ej. 9931234567" />
                <small class="hint">Solo será visible para tu contraparte durante una solicitud activa.</small>
             </div>
 
@@ -411,7 +415,8 @@
             </div>
             <div class="field">
                <label for="perfTelefono">Teléfono WhatsApp (10 dígitos obligatorios)</label>
-               <input type="tel" id="perfTelefono" maxlength="10" pattern="\d{10}" required placeholder="9931234567" />
+               <input type="tel" id="perfTelefono" inputmode="numeric" maxlength="10" pattern="\d{10}" required
+                  placeholder="9931234567" />
             </div>
             <div id="perfCamposProf" class="form-subgrid hidden">
                <div class="field">

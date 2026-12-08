@@ -1,3 +1,20 @@
-
-.env
+# Dependencias y variables secretas
 node_modules/
+.env
+.env.*
+
+# Bases de datos locales y temporales
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Archivos subidos por usuarios en pruebas locales
+backend/uploads/*
+uploads/*
+!backend/uploads/.gitkeep
+
+# Archivos del sistema y editores
+.DS_Store
+Thumbs.db
+*.log

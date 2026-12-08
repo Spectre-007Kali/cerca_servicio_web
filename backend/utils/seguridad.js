@@ -1,7 +1,17 @@
 const crypto = require("crypto");
 
-const RAW_KEY = process.env.DATA_ENCRYPTION_KEY || process.env.JWT_SECRET || "serof_clave_cifrado_local_2026";
-const KEY = crypto.createHash("sha256").update(String(RAW_KEY)).digest();
+const ES_PRODUCCION = process.env.NODE_ENV === "production";
+const RAW_KEY = String(
+    process.env.DATA_ENCRYPTION_KEY ||
+        process.env.JWT_SECRET ||
+        (!ES_PRODUCCION ? "serof_clave_cifrado_local_2026" : "")
+).trim();
+
+if (!RAW_KEY) {
+    throw new Error("Falta definir DATA_ENCRYPTION_KEY en las variables de entorno.");
+}
+
+const KEY = crypto.createHash("sha256").update(RAW_KEY).digest();
 
 function cifrarTexto(textoPlano) {
     const val = String(textoPlano ?? "").trim();
@@ -21,9 +31,16 @@ function descifrarTexto(valor) {
     if (!val.startsWith("enc:")) return val;
 
     try {
-        const [, ivHex, tagHex, dataHex] = val.split(":");
-        const decipher = crypto.createDecipheriv("aes-256-gcm", KEY, Buffer.from(ivHex, "hex"));
-        decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+        const partes = val.split(":");
+        if (partes.length !== 4) return "";
+
+        const [, ivHex, tagHex, dataHex] = partes;
+        const iv = Buffer.from(ivHex, "hex");
+        const tag = Buffer.from(tagHex, "hex");
+        if (iv.length !== 12 || tag.length !== 16) return "";
+
+        const decipher = crypto.createDecipheriv("aes-256-gcm", KEY, iv);
+        decipher.setAuthTag(tag);
         const decrypted = Buffer.concat([
             decipher.update(Buffer.from(dataHex, "hex")),
             decipher.final()
@@ -35,7 +52,14 @@ function descifrarTexto(valor) {
 }
 
 function limpiarTelefono10(tel) {
-    return String(tel ?? "").replace(/\D/g, "");
+    const digitos = String(tel ?? "").replace(/\D/g, "");
+    if (digitos.length === 12 && digitos.startsWith("52")) {
+        return digitos.slice(2);
+    }
+    if (digitos.length === 13 && digitos.startsWith("521")) {
+        return digitos.slice(3);
+    }
+    return digitos;
 }
 
 function esTelefonoValido10(tel) {
@@ -44,7 +68,19 @@ function esTelefonoValido10(tel) {
 
 function esPasswordSegura(pass) {
     const p = String(pass ?? "");
-    return p.length >= 8 && /[A-Za-zÁÉÍÓÚáéíóúÑñ]/.test(p) && /\d/.test(p);
+    return p.length >= 8 && p.length <= 128 && /[A-Za-zÁÉÍÓÚáéíóúÑñ]/.test(p) && /\d/.test(p);
+}
+
+function calcularDistanciaKm(lat1, lon1, lat2, lon2) {
+    const toRad = (deg) => (Number(deg) * Math.PI) / 180;
+    const R = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
 }
 
 module.exports = {
@@ -52,5 +88,6 @@ module.exports = {
     descifrarTexto,
     limpiarTelefono10,
     esTelefonoValido10,
-    esPasswordSegura
+    esPasswordSegura,
+    calcularDistanciaKm
 };

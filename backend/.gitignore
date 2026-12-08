@@ -1,6 +1,0 @@
-
-node_modules/
-.env
-serof.db
-serof.db-shm
-serof.db-wal
