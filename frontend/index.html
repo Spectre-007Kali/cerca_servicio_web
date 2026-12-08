@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+   <meta charset="UTF-8" />
+   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+   <title>SEROF | Servicios Profesionales Locales</title>
+   <meta name="theme-color" content="#1e3a8a" />
+   <link rel="manifest" href="/manifest.json" />
+   <link rel="preconnect" href="https://fonts.googleapis.com" />
+   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+   <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet" />
+   <link rel="stylesheet" href="/css/styles.css" />
+   <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+
+<body>
+   <!-- Pantalla de bienvenida inicial -->
+   <div id="splashScreen" class="splash-screen" role="status" aria-label="Cargando SEROF">
+      <div class="splash-box">
+         <div class="splash-logo">S</div>
+         <h1>SEROF</h1>
+         <p>Especialistas verificados cerca de ti</p>
+      </div>
+   </div>
+
+   <!-- Barra superior fija -->
+   <header class="topbar">
+      <div class="container topbar-inner">
+         <div class="brand" id="brandHome" tabindex="0">
+            <span class="brand-badge">S</span>
+            <div>
+               <strong>SEROF</strong>
+               <small>Directorio de servicios locales</small>
+            </div>
+         </div>
+
+         <div class="topbar-actions">
+            <div class="acc-dropdown-wrap">
+               <button type="button" class="btn-chip" id="btnToggleAccesibilidad" aria-expanded="false">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                     <circle cx="12" cy="5" r="2" />
+                     <path d="M5 9h14M12 9v6m-3 6 3-6 3 6" />
+                  </svg>
+                  <span>Accesibilidad</span>
+               </button>
+               <!-- Panel flotante compacto -->
+               <div id="panelAccesibilidad" class="acc-popover hidden" role="region"
+                  aria-label="Opciones de accesibilidad">
+                  <div class="acc-popover-title">Ajustes visuales y lectura</div>
+                  <div class="acc-grid">
+                     <button type="button" class="btn-mini" id="btnFontMenos">A- Reducir</button>
+                     <button type="button" class="btn-mini" id="btnFontMas">A+ Aumentar</button>
+                     <button type="button" class="btn-mini" id="btnCambiarTema">Modo claro</button>
+                     <button type="button" class="btn-mini" id="btnAltoContraste">Alto contraste</button>
+                     <button type="button" class="btn-mini" id="btnLeerPantalla">Escuchar</button>
+                     <button type="button" class="btn-mini danger-outline" id="btnPararLectura" disabled>Parar
+                        lectura</button>
+                     <button type="button" class="btn-mini full-span" id="btnBuscarVoz">Dictar búsqueda por voz</button>
+                  </div>
+               </div>
+            </div>
+
+            <button type="button" class="btn-chip" id="btnInstalarApp" hidden>
+               Instalar App
+            </button>
+            <button type="button" class="btn-chip hidden" id="btnNotificaciones" aria-label="Notificaciones">
+               Notificaciones <span id="badgeNotif" class="badge-count">0</span>
+            </button>
+            <button type="button" class="btn-chip danger-outline hidden" id="btnCerrarSesion">
+               Cerrar sesión
+            </button>
+         </div>
+      </div>
+   </header>
+
+   <!-- Toast de notificaciones emergentes -->
+   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+   <!-- VISTA PÚBLICA / VISITANTE -->
+   <main id="vistaPublica" class="container main-content">
+      <section class="hero-card anim-fade-up">
+         <div class="hero-copy">
+            <span class="pill">Red local de especialistas</span>
+            <h2>Encuentra profesionales confiables cerca de tu ubicación</h2>
+            <p>
+               Compara experiencia, calificaciones reales y reseñas verificadas antes de agendar.
+               Tu dirección y teléfono permanecen protegidos hasta que formalices una solicitud.
+            </p>
+         </div>
+         <div class="hero-cta">
+            <a href="#bloqueAcceso" class="btn-primary">Ingresar o crear cuenta</a>
+         </div>
+      </section>
+
+      <!-- Catálogo público previo al inicio de sesión -->
+      <section class="card anim-fade-up">
+         <div class="section-head">
+            <div>
+               <h3>Especialistas disponibles</h3>
+               <p class="muted">Explora perfiles activos o filtra por especialidad</p>
+            </div>
+            <div class="search-inline">
+               <input type="text" id="busquedaPublica" placeholder="Ej. plomero, fuga de agua, electricista..." />
+               <button type="button" class="btn-secondary" id="btnBuscarPublico">Buscar</button>
+            </div>
+         </div>
+
+         <!-- Barra rápida de categorías -->
+         <div class="cat-pills" id="catPillsPublico">
+            <button type="button" class="cat-pill active" data-cat="">Todos</button>
+            <button type="button" class="cat-pill" data-cat="Plomero">Plomería</button>
+            <button type="button" class="cat-pill" data-cat="Electricista">Electricidad</button>
+            <button type="button" class="cat-pill" data-cat="Refrigeración">Climas</button>
+            <button type="button" class="cat-pill" data-cat="Computación">Cómputo</button>
+            <button type="button" class="cat-pill" data-cat="Celulares">Celulares</button>
+            <button type="button" class="cat-pill" data-cat="Carpintería">Carpintería</button>
+            <button type="button" class="cat-pill" data-cat="Docente">Asesorías</button>
+            <button type="button" class="cat-pill" data-cat="Limpieza">Limpieza</button>
+         </div>
+
+         <div id="gridPublico" class="cards-grid"></div>
+      </section>
+
+      <!-- Bloque de Inicio de Sesión / Registro -->
+      <section id="bloqueAcceso" class="card auth-card anim-fade-up">
+         <div class="tabs-auth">
+            <button type="button" class="tab-btn active" id="tabLogin">Iniciar sesión</button>
+            <button type="button" class="tab-btn" id="tabRegistro">Crear cuenta</button>
+         </div>
+
+         <!-- Formulario Login -->
+         <form id="formLogin" class="form-grid">
+            <div class="field">
+               <label for="loginCorreo">Correo electrónico</label>
+               <input type="email" id="loginCorreo" required placeholder="tu.correo@ejemplo.com" />
+            </div>
+            <div class="field">
+               <label for="loginPassword">Contraseña</label>
+               <input type="password" id="loginPassword" required placeholder="••••••••" />
+            </div>
+            <button type="submit" class="btn-primary full">Entrar a mi cuenta</button>
+
+            <div class="auth-links">
+               <button type="button" class="link-btn" id="btnAbrirRecuperar">¿Olvidaste tu contraseña?</button>
+            </div>
+
+            <div class="divider"><span>o continúa con Google</span></div>
+            <label class="check-legal">
+               <input type="checkbox" id="googleAceptoTerminos" />
+               <span>
+                  Si es mi primera vez con Google, acepto los
+                  <button type="button" class="link-inline" data-legal="terminos">Términos y condiciones</button>
+                  y el
+                  <button type="button" class="link-inline" data-legal="privacidad">Aviso de privacidad</button>.
+               </span>
+            </label>
+            <div id="googleBtnContainer" class="google-box">
+               <button type="button" class="btn-google" id="btnGoogleFallback">
+                  <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                     <path fill="#EA4335"
+                        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                     <path fill="#4285F4"
+                        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                     <path fill="#FBBC05"
+                        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                     <path fill="#34A853"
+                        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                  </svg>
+                  <span>Continuar con Google</span>
+               </button>
+            </div>
+         </form>
+
+         <!-- Formulario Registro -->
+         <form id="formRegistro" class="form-grid hidden">
+            <div class="field">
+               <label for="regTipo">Tipo de cuenta</label>
+               <select id="regTipo" required>
+                  <option value="cliente">Cliente (busco contratar un servicio)</option>
+                  <option value="profesional">Profesional (ofrezco mis servicios)</option>
+               </select>
+            </div>
+
+            <div class="field">
+               <label for="regNombre">Nombre completo</label>
+               <input type="text" id="regNombre" required placeholder="Ej. Juan Pérez" />
+            </div>
+
+            <div class="field">
+               <label for="regCorreo">Correo electrónico</label>
+               <div class="inline-group">
+                  <input type="email" id="regCorreo" required placeholder="correo@ejemplo.com" />
+                  <button type="button" class="btn-secondary" id="btnEnviarCodigo">Enviar código</button>
+               </div>
+            </div>
+
+            <div class="field">
+               <label for="regCodigo">Código de verificación (6 dígitos)</label>
+               <input type="text" id="regCodigo" maxlength="6" required placeholder="123456" />
+            </div>
+
+            <div class="field">
+               <label for="regPassword">Contraseña (mín. 8 caracteres, letras y números)</label>
+               <input type="password" id="regPassword" minlength="8" required placeholder="Ej. Serof2026" />
+            </div>
+
+            <div class="field">
+               <label for="regTelefono">Teléfono WhatsApp (10 dígitos obligatorios)</label>
+               <input type="tel" id="regTelefono" maxlength="10" pattern="\d{10}" required
+                  placeholder="Ej. 9931234567" />
+               <small class="hint">Solo será visible para tu contraparte durante una solicitud activa.</small>
+            </div>
+
+            <div id="camposProfesionalReg" class="form-subgrid hidden">
+               <div class="field">
+                  <label for="regServicio">Especialidad u oficio</label>
+                  <select id="regServicio">
+                     <option value="Plomero">Plomero</option>
+                     <option value="Electricista">Electricista</option>
+                     <option value="Técnico en Refrigeración">Técnico en Refrigeración</option>
+                     <option value="Soporte en Computación">Soporte en Computación</option>
+                     <option value="Reparación de Celulares">Reparación de Celulares</option>
+                     <option value="Carpintería y Cerrajería">Carpintería y Cerrajería</option>
+                     <option value="Docente / Asesorías">Docente / Asesorías</option>
+                     <option value="Limpieza y Mantenimiento">Limpieza y Mantenimiento</option>
+                  </select>
+               </div>
+               <div class="field">
+                  <label for="regDescripcion">Descripción breve de experiencia</label>
+                  <textarea id="regDescripcion" rows="2"
+                     placeholder="Ej. 5 años de experiencia en instalaciones residenciales..."></textarea>
+               </div>
+            </div>
+
+            <div class="field">
+               <label for="regUbicacion">Dirección o referencia de zona (cifrada en servidor)</label>
+               <div class="inline-group">
+                  <input type="text" id="regUbicacion" placeholder="Colonia, calle o referencia" />
+                  <button type="button" class="btn-secondary" id="btnGpsRegistro">Usar GPS</button>
+               </div>
+               <input type="hidden" id="regLat" />
+               <input type="hidden" id="regLng" />
+               <input type="hidden" id="regMapsUrl" />
+            </div>
+
+            <div class="field">
+               <label for="regPregunta">Pregunta de seguridad (recuperación de cuenta)</label>
+               <select id="regPregunta" required>
+                  <option value="¿Cuál es el nombre de tu primera mascota?">¿Cuál es el nombre de tu primera mascota?
+                  </option>
+                  <option value="¿En qué ciudad naciste?">¿En qué ciudad naciste?</option>
+                  <option value="¿Cuál es tu comida favorita?">¿Cuál es tu comida favorita?</option>
+                  <option value="¿Cómo se llamaba tu escuela primaria?">¿Cómo se llamaba tu escuela primaria?</option>
+               </select>
+            </div>
+
+            <div class="field">
+               <label for="regRespuesta">Respuesta de seguridad</label>
+               <input type="text" id="regRespuesta" required placeholder="Tu respuesta secreta" />
+            </div>
+
+            <label class="check-legal">
+               <input type="checkbox" id="regAceptoTerminos" required />
+               <span>
+                  He leído y acepto los
+                  <button type="button" class="link-inline" data-legal="terminos">Términos y condiciones</button>
+                  y el
+                  <button type="button" class="link-inline" data-legal="privacidad">Aviso de privacidad</button>.
+               </span>
+            </label>
+
+            <button type="submit" class="btn-primary full">Registrar cuenta</button>
+         </form>
+      </section>
+   </main>
+
+   <!-- VISTA PRIVADA (USUARIO AUTENTICADO) -->
+   <main id="vistaPrivada" class="container main-content hidden">
+      <section class="user-banner card anim-fade-up">
+         <div class="user-banner-info">
+            <img id="bannerAvatar" src="" alt="Foto de perfil" class="avatar-md" />
+            <div>
+               <h2 id="bannerNombre">Usuario</h2>
+               <p id="bannerRol" class="muted">Rol</p>
+            </div>
+         </div>
+         <div id="bloqueDisponibilidadProf" class="switch-box hidden">
+            <span id="textoEstadoDisp" class="status-ok">Disponible para citas</span>
+            <label class="toggle-switch" aria-label="Cambiar disponibilidad">
+               <input type="checkbox" id="toggleDisponibilidad" checked />
+               <span class="toggle-slider"></span>
+            </label>
+         </div>
+      </section>
+
+      <!-- Estadísticas rápidas del profesional -->
+      <section id="statsProfesionalBar" class="metrics-grid hidden anim-fade-up">
+         <div class="metric-card"><strong id="statProfCompletadas">0</strong><span>Trabajos completados</span></div>
+         <div class="metric-card"><strong id="statProfPendientes">0</strong><span>Solicitudes por atender</span></div>
+         <div class="metric-card"><strong id="statProfCalificacion">0.0</strong><span>Calificación promedio</span></div>
+      </section>
+
+      <div id="alertaTelefonoFaltante" class="alert-warn hidden">
+         Tu cuenta aún no tiene un teléfono WhatsApp de 10 dígitos registrado. Complétalo en <strong>Mi perfil</strong>
+         para poder enviar o aceptar solicitudes.
+      </div>
+
+      <!-- Navegación interna -->
+      <nav class="nav-pills">
+         <button type="button" class="pill-nav active" data-panel="panelExplorar" id="navExplorar">Explorar
+            servicios</button>
+         <button type="button" class="pill-nav" data-panel="panelSolicitudes" id="navSolicitudes">Mis
+            solicitudes</button>
+         <button type="button" class="pill-nav" data-panel="panelPerfil" id="navPerfil">Mi perfil</button>
+      </nav>
+
+      <!-- Panel 1: Explorar -->
+      <section id="panelExplorar" class="card anim-fade-up">
+         <div class="filters-bar-pro">
+            <input type="text" id="filtroTexto"
+               placeholder="Describe tu problema (ej. fuga de agua, corto circuito)..." />
+            <select id="filtroCategoria">
+               <option value="">Todas las especialidades</option>
+               <option value="Plomero">Plomero</option>
+               <option value="Electricista">Electricista</option>
+               <option value="Refrigeración">Refrigeración</option>
+               <option value="Computación">Computación</option>
+               <option value="Celulares">Celulares</option>
+               <option value="Carpintería">Carpintería</option>
+               <option value="Docente">Docente</option>
+               <option value="Limpieza">Limpieza</option>
+            </select>
+            <select id="filtroOrden">
+               <option value="relevancia">Ordenar: Relevancia</option>
+               <option value="calificacion">Mejor calificados</option>
+               <option value="disponibles">Disponibles ahora</option>
+               <option value="cercania">Más cercanos</option>
+            </select>
+            <select id="filtroDistancia">
+               <option value="0">Cualquier distancia</option>
+               <option value="5">Menos de 5 km</option>
+               <option value="15">Menos de 15 km</option>
+               <option value="30">Menos de 30 km</option>
+            </select>
+            <button type="button" class="btn-secondary" id="btnCercaDeMi">Cerca de mí</button>
+            <button type="button" class="btn-primary" id="btnAplicarFiltros">Filtrar</button>
+         </div>
+
+         <!-- Píldoras rápidas de categorías -->
+         <div class="cat-pills" id="catPillsPrivado">
+            <button type="button" class="cat-pill active" data-cat="">Todos</button>
+            <button type="button" class="cat-pill" data-cat="Plomero">Plomería</button>
+            <button type="button" class="cat-pill" data-cat="Electricista">Electricidad</button>
+            <button type="button" class="cat-pill" data-cat="Refrigeración">Climas</button>
+            <button type="button" class="cat-pill" data-cat="Computación">Cómputo</button>
+            <button type="button" class="cat-pill" data-cat="Celulares">Celulares</button>
+            <button type="button" class="cat-pill" data-cat="Carpintería">Carpintería</button>
+            <button type="button" class="cat-pill" data-cat="Docente">Asesorías</button>
+            <button type="button" class="cat-pill" data-cat="Limpieza">Limpieza</button>
+         </div>
+
+         <div id="gridProfesionales" class="cards-grid"></div>
+      </section>
+
+      <!-- Panel 2: Mis Solicitudes -->
+      <section id="panelSolicitudes" class="card anim-fade-up hidden">
+         <div class="section-head">
+            <h3>Gestión de Solicitudes</h3>
+            <div class="filter-tabs" id="tabsEstadoSolicitud">
+               <button type="button" class="tab-mini active" data-estado="todas">Todas</button>
+               <button type="button" class="tab-mini" data-estado="pendiente">Pendientes</button>
+               <button type="button" class="tab-mini" data-estado="aceptada">Aceptadas</button>
+               <button type="button" class="tab-mini" data-estado="historial">Historial</button>
+            </div>
+         </div>
+         <div id="listaSolicitudes" class="list-stack"></div>
+      </section>
+
+      <!-- Panel 3: Mi Perfil -->
+      <section id="panelPerfil" class="card anim-fade-up hidden">
+         <div class="section-head">
+            <h3>Configuración de Perfil</h3>
+            <span id="badgeProgresoPerfil" class="pill">Perfil al 100%</span>
+         </div>
+
+         <!-- Barra de progreso de perfil -->
+         <div class="progress-wrap">
+            <div class="progress-track">
+               <div id="barraProgresoPerfil" class="progress-fill" style="width: 60%"></div>
+            </div>
+            <small id="textoProgresoPerfil" class="hint">Completa tu foto, teléfono y referencia de ubicación para
+               generar mayor confianza.</small>
+         </div>
+
+         <div class="profile-photo-box">
+            <img id="perfilFotoPreview" src="" alt="Vista previa de perfil" class="avatar-lg" />
+            <div>
+               <label for="inputFotoPerfil" class="btn-secondary">Cambiar foto de perfil</label>
+               <input type="file" id="inputFotoPerfil" accept="image/jpeg,image/png,image/webp" hidden />
+               <small class="hint">Formatos JPG, PNG o WebP (máx. 3 MB).</small>
+            </div>
+         </div>
+
+         <form id="formPerfil" class="form-grid">
+            <div class="field">
+               <label for="perfNombre">Nombre completo</label>
+               <input type="text" id="perfNombre" required />
+            </div>
+            <div class="field">
+               <label for="perfTelefono">Teléfono WhatsApp (10 dígitos obligatorios)</label>
+               <input type="tel" id="perfTelefono" maxlength="10" pattern="\d{10}" required placeholder="9931234567" />
+            </div>
+            <div id="perfCamposProf" class="form-subgrid hidden">
+               <div class="field">
+                  <label for="perfServicio">Especialidad</label>
+                  <input type="text" id="perfServicio" />
+               </div>
+               <div class="field">
+                  <label for="perfDescripcion">Descripción profesional</label>
+                  <textarea id="perfDescripcion" rows="2"></textarea>
+               </div>
+            </div>
+            <div class="field">
+               <label for="perfUbicacion">Ubicación o referencia (cifrada en servidor)</label>
+               <div class="inline-group">
+                  <input type="text" id="perfUbicacion" />
+                  <button type="button" class="btn-secondary" id="btnGpsPerfil">Actualizar GPS</button>
+               </div>
+               <input type="hidden" id="perfLat" />
+               <input type="hidden" id="perfLng" />
+               <input type="hidden" id="perfMapsUrl" />
+            </div>
+            <button type="submit" class="btn-primary">Guardar cambios</button>
+         </form>
+
+         <!-- Vista previa de tarjeta pública para profesionales -->
+         <div id="previewTarjetaProfBox" class="hidden">
+            <hr class="sep" />
+            <h4>Vista previa de tu tarjeta pública</h4>
+            <p class="muted">Así te ven los clientes en el catálogo de especialistas:</p>
+            <div id="previewTarjetaProfCard" class="preview-card-holder"></div>
+         </div>
+
+         <hr class="sep" />
+         <div class="arco-box">
+            <h4>Privacidad, Documentos Legales y Control de Datos</h4>
+            <p class="muted">
+               Consulta en cualquier momento nuestras políticas vigentes, descarga una copia de tus datos o elimina tu
+               cuenta.
+            </p>
+            <div class="inline-group wrap-group">
+               <button type="button" class="btn-secondary" data-legal="privacidad">Aviso de privacidad</button>
+               <button type="button" class="btn-secondary" data-legal="terminos">Términos y condiciones</button>
+               <button type="button" class="btn-secondary" id="btnDescargarArco">Descargar mis datos (JSON)</button>
+               <button type="button" class="btn-danger" id="btnEliminarCuenta">Eliminar mi cuenta</button>
+            </div>
+         </div>
+      </section>
+   </main>
+
+   <!-- Pie de página SOLO VISIBLE PARA VISITANTES -->
+   <footer id="footerVisitante" class="footer">
+      <div class="container footer-inner">
+         <p><strong>SEROF</strong> — Plataforma de intermediación tecnológica para servicios locales.</p>
+         <div class="footer-links">
+            <button type="button" class="link-btn" data-legal="privacidad">Aviso de privacidad</button>
+            <span>•</span>
+            <button type="button" class="link-btn" data-legal="terminos">Términos y condiciones</button>
+            <span>•</span>
+            <button type="button" class="link-btn" id="btnAbrirAdmin">Moderación</button>
+         </div>
+      </div>
+   </footer>
+
+   <!-- MODAL: Solicitar Cita -->
+   <div id="modalCita" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3 id="tituloModalCita">Solicitar cita</h3>
+            <button type="button" class="btn-close" data-close="modalCita">&times;</button>
+         </div>
+         <form id="formCita" class="form-grid">
+            <input type="hidden" id="citaProfId" />
+            <div class="field">
+               <label for="citaFecha">Fecha del servicio</label>
+               <input type="date" id="citaFecha" required />
+            </div>
+            <div class="field">
+               <label for="citaHora">Horario (5:00 AM - 10:00 PM)</label>
+               <select id="citaHora" required></select>
+            </div>
+            <div class="field">
+               <label for="citaDescripcion">Describe qué necesitas</label>
+               <textarea id="citaDescripcion" rows="3" required
+                  placeholder="Detalle del problema o trabajo requerido..."></textarea>
+            </div>
+            <div id="resumenCitaBox" class="summary-box"></div>
+            <button type="submit" class="btn-primary full">Enviar solicitud</button>
+         </form>
+      </div>
+   </div>
+
+   <!-- MODAL: Reagendar Cita -->
+   <div id="modalReagendar" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3>Reagendar fecha y hora</h3>
+            <button type="button" class="btn-close" data-close="modalReagendar">&times;</button>
+         </div>
+         <form id="formReagendar" class="form-grid">
+            <input type="hidden" id="reagendarSolId" />
+            <input type="hidden" id="reagendarProfId" />
+            <div class="field">
+               <label for="reagendarFecha">Nueva fecha</label>
+               <input type="date" id="reagendarFecha" required />
+            </div>
+            <div class="field">
+               <label for="reagendarHora">Nuevo horario disponible</label>
+               <select id="reagendarHora" required></select>
+            </div>
+            <button type="submit" class="btn-primary full">Confirmar nuevo horario</button>
+         </form>
+      </div>
+   </div>
+
+   <!-- MODAL: Cancelar Cita con etiquetas rápidas -->
+   <div id="modalCancelarCita" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3>Cancelar solicitud</h3>
+            <button type="button" class="btn-close" data-close="modalCancelarCita">&times;</button>
+         </div>
+         <form id="formCancelarCita" class="form-grid">
+            <input type="hidden" id="cancelarSolId" />
+            <div class="field">
+               <label>Selecciona un motivo rápido o escríbelo abajo:</label>
+               <div class="quick-tags" id="tagsMotivoCancelacion">
+                  <button type="button" class="btn-mini" data-motivo="Surgió un imprevisto de horario">Surgió un
+                     imprevisto</button>
+                  <button type="button" class="btn-mini" data-motivo="Ya resolví el problema">Ya resolví el
+                     problema</button>
+                  <button type="button" class="btn-mini" data-motivo="Horario no disponible">Horario no
+                     disponible</button>
+               </div>
+            </div>
+            <div class="field">
+               <label for="motivoCancelacionTexto">Detalle opcional</label>
+               <input type="text" id="motivoCancelacionTexto" maxlength="180"
+                  placeholder="Escribe un motivo breve..." />
+            </div>
+            <button type="submit" class="btn-danger full">Confirmar cancelación</button>
+         </form>
+      </div>
+   </div>
+
+   <!-- MODAL: Editor de Foto -->
+   <div id="modalEditorFoto" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3>Ajustar encuadre de foto</h3>
+            <button type="button" class="btn-close" data-close="modalEditorFoto">&times;</button>
+         </div>
+         <div class="crop-preview-wrap">
+            <canvas id="canvasCrop" width="240" height="240"></canvas>
+         </div>
+         <div class="form-grid">
+            <label>Zoom <input type="range" id="cropZoom" min="1" max="3" step="0.05" value="1" /></label>
+            <label>Horizontal <input type="range" id="cropX" min="-120" max="120" step="1" value="0" /></label>
+            <label>Vertical <input type="range" id="cropY" min="-120" max="120" step="1" value="0" /></label>
+            <button type="button" class="btn-primary full" id="btnGuardarCrop">Guardar foto recortada</button>
+         </div>
+      </div>
+   </div>
+
+   <!-- MODAL: Calificar Servicio -->
+   <div id="modalResena" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3>Calificar servicio</h3>
+            <button type="button" class="btn-close" data-close="modalResena">&times;</button>
+         </div>
+         <form id="formResena" class="form-grid">
+            <input type="hidden" id="resenaSolId" />
+            <div class="field">
+               <label for="resenaEstrellas">Calificación (1 a 5 estrellas)</label>
+               <select id="resenaEstrellas" required>
+                  <option value="5">5 estrellas - Excelente</option>
+                  <option value="4">4 estrellas - Muy bueno</option>
+                  <option value="3">3 estrellas - Aceptable</option>
+                  <option value="2">2 estrellas - Regular</option>
+                  <option value="1">1 estrella - Deficiente</option>
+               </select>
+            </div>
+            <div class="field">
+               <label for="resenaComentario">Comentario sobre el servicio</label>
+               <textarea id="resenaComentario" rows="3" maxlength="300"
+                  placeholder="Comparte tu experiencia..."></textarea>
+            </div>
+            <button type="submit" class="btn-primary full">Publicar reseña</button>
+         </form>
+      </div>
+   </div>
+
+   <!-- MODAL: Ver Reseñas con desglose por estrellas -->
+   <div id="modalVerResenas" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3 id="tituloVerResenas">Reseñas del especialista</h3>
+            <button type="button" class="btn-close" data-close="modalVerResenas">&times;</button>
+         </div>
+         <div id="desgloseEstrellasBox" class="summary-box"></div>
+         <div id="contenidoVerResenas" class="list-stack"></div>
+      </div>
+   </div>
+
+   <!-- MODAL: Reportar Usuario -->
+   <div id="modalReportar" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3 id="tituloModalReportar">Reportar cuenta</h3>
+            <button type="button" class="btn-close" data-close="modalReportar">&times;</button>
+         </div>
+         <form id="formReportar" class="form-grid">
+            <input type="hidden" id="reportadoId" />
+            <div class="field">
+               <label for="reporteMotivo">Motivo del reporte</label>
+               <select id="reporteMotivo" required>
+                  <option value="Incumplimiento de cita">Incumplimiento de cita</option>
+                  <option value="Información falsa o suplantación">Información falsa o suplantación</option>
+                  <option value="Conducta inapropiada">Conducta inapropiada</option>
+                  <option value="Otro motivo">Otro motivo</option>
+               </select>
+            </div>
+            <div class="field">
+               <label for="reporteDetalle">Detalle breve (<span id="contadorReporte">0</span> / 300)</label>
+               <textarea id="reporteDetalle" rows="3" maxlength="300" required></textarea>
+            </div>
+            <button type="submit" class="btn-danger full">Enviar reporte</button>
+         </form>
+      </div>
+   </div>
+
+   <!-- MODAL: Notificaciones -->
+   <div id="modalNotificaciones" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3>Centro de notificaciones</h3>
+            <button type="button" class="btn-close" data-close="modalNotificaciones">&times;</button>
+         </div>
+         <button type="button" class="btn-secondary full" id="btnMarcarLeidas">Marcar todas como leídas</button>
+         <div id="listaNotificaciones" class="list-stack"></div>
+      </div>
+   </div>
+
+   <!-- MODAL: Recuperar Contraseña -->
+   <div id="modalRecuperar" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3>Recuperar contraseña</h3>
+            <button type="button" class="btn-close" data-close="modalRecuperar">&times;</button>
+         </div>
+         <div class="form-grid">
+            <div class="field">
+               <label for="recCorreo">Correo registrado</label>
+               <div class="inline-group">
+                  <input type="email" id="recCorreo" placeholder="correo@ejemplo.com" />
+                  <button type="button" class="btn-secondary" id="btnBuscarPregunta">Buscar</button>
+               </div>
+            </div>
+            <div id="pasoRespuestaRec" class="form-grid hidden">
+               <p id="textoPreguntaRec" class="pill"></p>
+               <div class="field">
+                  <label for="recRespuesta">Tu respuesta</label>
+                  <input type="text" id="recRespuesta" />
+               </div>
+               <div class="field">
+                  <label for="recNuevaPass">Nueva contraseña (mín. 8 caracteres, letras y números)</label>
+                  <input type="password" id="recNuevaPass" minlength="8" />
+               </div>
+               <button type="button" class="btn-primary full" id="btnGuardarNuevaPass">Actualizar contraseña</button>
+            </div>
+         </div>
+      </div>
+   </div>
+
+   <!-- MODAL: Acceso Rápido Google Local -->
+   <div id="modalGoogleLocal" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3>Continuar con Google</h3>
+            <button type="button" class="btn-close" data-close="modalGoogleLocal">&times;</button>
+         </div>
+         <form id="formGoogleLocal" class="form-grid">
+            <div class="field">
+               <label for="googleLocalCorreo">Tu correo de Google (@gmail.com)</label>
+               <input type="email" id="googleLocalCorreo" required placeholder="usuario@gmail.com" />
+            </div>
+            <div class="field">
+               <label for="googleLocalNombre">Nombre a mostrar</label>
+               <input type="text" id="googleLocalNombre" required placeholder="Tu nombre completo" />
+            </div>
+            <div class="field">
+               <label for="googleLocalTipo">Tipo de cuenta (si es tu primer ingreso)</label>
+               <select id="googleLocalTipo">
+                  <option value="cliente">Cliente</option>
+                  <option value="profesional">Profesional</option>
+               </select>
+            </div>
+            <button type="submit" class="btn-primary full">Ingresar con Google</button>
+         </form>
+      </div>
+   </div>
+
+   <!-- MODAL: Confirmación de Acciones Críticas (NO cierra al clic fuera) -->
+   <div id="modalConfirmar" class="modal hidden" data-no-outside="true" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3 id="tituloConfirmar">Confirmar acción</h3>
+            <button type="button" class="btn-close" id="btnCerrarConfirmarX">&times;</button>
+         </div>
+         <p id="mensajeConfirmar"></p>
+         <div class="inline-group">
+            <button type="button" class="btn-secondary full" id="btnCancelarConfirmar">Cancelar</button>
+            <button type="button" class="btn-danger full" id="btnAceptarConfirmar">Confirmar</button>
+         </div>
+      </div>
+   </div>
+
+   <!-- MODAL: Documentos Legales (NO cierra al clic fuera) -->
+   <div id="modalLegal" class="modal hidden" data-no-outside="true" role="dialog" aria-modal="true">
+      <div class="modal-card modal-wide">
+         <div class="modal-head">
+            <h3 id="tituloModalLegal">Información Legal SEROF</h3>
+            <button type="button" class="btn-close" data-close="modalLegal">&times;</button>
+         </div>
+         <div id="contenidoModalLegal" class="legal-body"></div>
+         <button type="button" class="btn-primary full" data-close="modalLegal">Entendido, cerrar</button>
+      </div>
+   </div>
+
+   <!-- MODAL: Panel de Administración y Moderación -->
+   <div id="modalAdmin" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card modal-wide">
+         <div class="modal-head">
+            <h3>Panel de Moderación y Administración</h3>
+            <button type="button" class="btn-close" data-close="modalAdmin">&times;</button>
+         </div>
+         <div id="adminLoginBox" class="form-grid">
+            <div class="field">
+               <label for="inputAdminSecret">Clave maestra de administración</label>
+               <input type="password" id="inputAdminSecret" placeholder="Ingresa ADMIN_SECRET" />
+            </div>
+            <button type="button" class="btn-primary full" id="btnEntrarAdmin">Acceder al panel</button>
+         </div>
+         <div id="adminDashboard" class="hidden">
+            <div class="section-head">
+               <div id="adminMetricas" class="metrics-grid full"></div>
+            </div>
+            <div class="inline-group wrap-group" style="margin-bottom: 1rem;">
+               <button type="button" class="btn-secondary btn-sm" id="btnExportarAdminCsv">Exportar reporte CSV
+                  (Excel)</button>
+            </div>
+
+            <h4>Reportes registrados</h4>
+            <div id="adminListaReportes" class="list-stack" style="margin-bottom: 1.3rem;"></div>
+
+            <div class="section-head">
+               <h4>Cuentas de usuarios</h4>
+               <div class="inline-group wrap-group">
+                  <input type="text" id="adminBuscarUsuario" placeholder="Buscar nombre, correo o tel..."
+                     style="max-width: 230px;" />
+                  <select id="adminFiltroRol" style="max-width: 170px;">
+                     <option value="todos">Todos los roles</option>
+                     <option value="cliente">Clientes</option>
+                     <option value="profesional">Profesionales</option>
+                     <option value="suspendidos">Suspendidos</option>
+                  </select>
+               </div>
+            </div>
+            <div id="adminListaUsuarios" class="list-stack"></div>
+         </div>
+      </div>
+   </div>
+
+   <!-- MODAL: Expediente y Suspensión Administrativa -->
+   <div id="modalExpedienteAdmin" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+         <div class="modal-head">
+            <h3 id="tituloExpedienteAdmin">Expediente de usuario</h3>
+            <button type="button" class="btn-close" data-close="modalExpedienteAdmin">&times;</button>
+         </div>
+         <div id="contenidoExpedienteAdmin" class="list-stack"></div>
+      </div>
+   </div>
+
+   <script src="/js/app.js"></script>
+</body>
+
+</html>
