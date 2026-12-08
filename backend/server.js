@@ -32,15 +32,33 @@ const origenesPermitidos = String(process.env.CORS_ORIGIN || "")
 
 app.use(
     cors({
-        origin: origenesPermitidos.length > 0 ? origenesPermitidos : true
+        origin: (origin, callback) => {
+            if (!origin || origenesPermitidos.includes(origin)) {
+                return callback(null, true);
+            }
+            if (process.env.NODE_ENV !== "production" && origenesPermitidos.length === 0) {
+                return callback(null, true);
+            }
+            return callback(new Error("Origen no permitido por política CORS"));
+        },
+        credentials: true
     })
 );
 
 app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+
+const apiGeneralLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 120,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Demasiadas solicitudes. Espera un momento." }
+});
 
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 40,
+    max: 15,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: "Demasiados intentos de acceso. Intenta de nuevo en 15 minutos." }
@@ -48,11 +66,13 @@ const authLimiter = rateLimit({
 
 const adminLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 30,
+    max: 20,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: "Demasiados intentos en el módulo administrativo." }
 });
+
+app.use("/api", apiGeneralLimiter);
 
 const uploadsDir = path.join(__dirname, "..", "uploads");
 if (!fs.existsSync(uploadsDir)) {
